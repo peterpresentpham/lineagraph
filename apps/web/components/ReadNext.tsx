@@ -1,5 +1,14 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, History, Network, Swords, Users, Landmark } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  GitFork,
+  History,
+  Landmark,
+  Network,
+  Swords,
+  Users,
+} from "lucide-react";
 import { Section } from "@/components/Section";
 import { apiGet, getLabels } from "@/lib/api";
 import { centuryLabel, centuryOf, lifeSpan } from "@/lib/labels";
@@ -80,9 +89,17 @@ export async function ReadNext({ slug, kind, relations = [], start }: Props) {
       )}
 
       <div className="mt-6 flex flex-wrap gap-3">
-        <ActionLink href={`/graph?node=${encodeURIComponent(slug)}`} icon={Network}>
-          {kind === "polity" ? "Xem sơ đồ chính thể" : "Xem sơ đồ gia tộc"}
-        </ActionLink>
+        {/* Events are not part of the relationship graph. */}
+        {kind !== "event" && (
+          <ActionLink href={`/graph?node=${encodeURIComponent(slug)}`} icon={Network}>
+            {kind === "polity" ? "Xem sơ đồ chính thể" : "Xem sơ đồ quan hệ"}
+          </ActionLink>
+        )}
+        {kind === "person" && (
+          <ActionLink href={`/tree/${encodeURIComponent(slug)}`} icon={GitFork}>
+            Xem cây gia phả
+          </ActionLink>
+        )}
         {century !== null && (
           <ActionLink href={`/timeline?c=${century}`} icon={History}>
             Xem {centuryLabel(century)} trên dòng thời gian

@@ -130,7 +130,7 @@ export function relationStepLabel(
   };
 }
 
-async function resolveNode(slugOrId: string): Promise<NodeRef> {
+export async function resolveNode(slugOrId: string): Promise<NodeRef> {
   const isUuid = /^[0-9a-f-]{36}$/i.test(slugOrId);
   const [row] = await db.execute<{ id: string }>(
     sql`select id from kg.node where deleted_at is null and kind in ('person', 'polity')
@@ -281,7 +281,7 @@ export type GraphEdge = {
 
 export type GraphView = { rootId: string; nodes: GraphNode[]; edges: GraphEdge[] };
 
-async function graphNodes(
+export async function graphNodes(
   ids: string[],
   officesByNode: Map<string, string[]> = new Map(),
 ): Promise<GraphNode[]> {
@@ -361,17 +361,37 @@ export type EgoGraphOptions = {
    * are counted as "hidden" and appear on load more. Default 5 = just the core of the graph.
    */
   minImportance?: number;
+  /** Follow office-holding links. Left out, it depends on `types`, then on the kind of graph. */
+  includeTenures?: boolean;
+};
+
+/** An edge with what its details panel shows. Office notes are never public: always null there. */
+export type EgoEdge = GraphEdge & {
+  start: DateView | null;
+  end: DateView | null;
+  note: string | null;
+  disputeNote: string | null;
+  confidence: number | null;
 };
 
 /** A GraphView plus, per node, how many neighbours are not drawn yet. */
-export type EgoGraphView = GraphView & {
+export type EgoGraphView = Omit<GraphView, "edges"> & {
+  edges: EgoEdge[];
   hidden: Record<string, number>;
   truncated: boolean;
   /** Importance threshold the graph was built with (so the client can show it). */
   minImportance: number;
+  /** Whether office-holding links were followed; the client sends it back when expanding. */
+  includeTenures: boolean;
 };
 
-type LinkRow = {
+/** The caller's explicit choice, else whether `types` asks for offices, else `fallback`. */
+function resolveIncludeTenures(options: EgoGraphOptions, fallback: boolean): boolean {
+  if (options.includeTenures !== undefined) return options.includeTenures;
+  return options.types?.length ? options.types.includes("tenure") : fallback;
+}
+
+export type LinkRow = {
   id: string;
   type: string;
   from_id: string;
@@ -383,6 +403,11 @@ type LinkRow = {
   category: string;
   is_symmetric: boolean;
   type_label: string | null;
+  note: string | null;
+  dispute_note: string | null;
+  confidence: number | null;
+  start_edtf: string | null;
+  end_edtf: string | null;
 };
 
 const idList = (ids: Iterable<string>) =>
@@ -393,7 +418,7 @@ const idList = (ids: Iterable<string>) =>
 const RANK: Record<string, number> = { family: 0, politics: 1 };
 
 /** Every relationship and office that touches (or, with `within`, lies inside) a set of nodes. */
-async function fetchLinkRows(
+export async function fetchLinkRows(
   ids: string[],
   opts: EgoGraphOptions,
   within = false,
@@ -407,7 +432,7 @@ async function fetchLinkRows(
     : sql`(t.person_id in (${idList(ids)}) or t.polity_id in (${idList(ids)}))`;
   const types = opts.types?.length ? opts.types : null;
   const relationTypes = types?.filter((t) => t !== "tenure") ?? null;
-  const wantTenure = !types || types.includes("tenure");
+  const wantTenure = resolveIncludeTenures(opts, true);
   const disputedFilter = opts.includeDisputed === false ? sql`and not r.disputed` : sql``;
 
   // Both queries are started before either is awaited: one round trip of waiting, not two.
@@ -415,8 +440,12 @@ async function fetchLinkRows(
     !relationTypes || relationTypes.length
       ? db.execute<LinkRow>(
           sql`select r.id, r.type, r.from_id, r.to_id, r.variant, r.label, r.disputed, r.importance,
-                   t.category, t.is_symmetric, l.text as type_label
+                   t.category, t.is_symmetric, l.text as type_label,
+                   r.note, r.dispute_note, r.confidence,
+                   sd.edtf as start_edtf, ed.edtf as end_edtf
             from kg.relation r
+            left join kg.fuzzy_date sd on sd.id = r.start_id
+            left join kg.fuzzy_date ed on ed.id = r.end_id
             join kg.relation_type t on t.code = r.type
             left join kg.label l on l.namespace = 'relation_type' and l.code = r.type and l.language = ${LABEL_LANGUAGE}
             join kg.node f on f.id = r.from_id and f.deleted_at is null
@@ -432,13 +461,18 @@ async function fetchLinkRows(
               }`,
         )
       : [];
+  // Office notes are for editors only (this feeds public routes), so t.note is never read.
   const tenuresQuery: Promise<LinkRow[]> | LinkRow[] = wantTenure
     ? db.execute<LinkRow>(
         sql`select 'tenure:' || t.id as id, 'tenure' as type, t.person_id as from_id, t.polity_id as to_id,
                    t.office_type as variant, l.text as label, t.disputed as disputed,
                    ot.importance as importance,
-                   'politics' as category, false as is_symmetric, 'Chức vụ' as type_label
+                   'politics' as category, false as is_symmetric, 'Chức vụ' as type_label,
+                   null::text as note, null::text as dispute_note, t.confidence,
+                   sd.edtf as start_edtf, ed.edtf as end_edtf
             from history.tenure t
+            left join kg.fuzzy_date sd on sd.id = t.start_id
+            left join kg.fuzzy_date ed on ed.id = t.end_id
             join history.office_type ot on ot.code = t.office_type
             left join kg.label l on l.namespace = 'office_type' and l.code = t.office_type and l.language = ${LABEL_LANGUAGE}
             join kg.node p on p.id = t.person_id and p.deleted_at is null
@@ -451,7 +485,7 @@ async function fetchLinkRows(
   return [...relations, ...tenures];
 }
 
-function edgeFromRow(r: LinkRow): GraphEdge {
+export function edgeFromRow(r: LinkRow): EgoEdge {
   const isTenure = r.type === "tenure";
   const parts = isTenure
     ? [r.label]
@@ -468,6 +502,11 @@ function edgeFromRow(r: LinkRow): GraphEdge {
     text: text || null,
     disputed: r.disputed,
     importance: r.importance,
+    start: parseDate(r.start_edtf),
+    end: parseDate(r.end_edtf),
+    note: r.note,
+    disputeNote: r.dispute_note,
+    confidence: r.confidence,
   };
 }
 
@@ -514,12 +553,33 @@ function egoWalk(
   });
 }
 
+/**
+ * Whether a graph opens with offices: yes around a polity, no around a person, unless offices are
+ * all that person has (at any importance), because the graph would then be a lone node.
+ */
+async function openWithTenures(
+  root: { id: string; kind: string },
+  options: EgoGraphOptions,
+): Promise<boolean> {
+  const isPerson = root.kind === "person";
+  if (!isPerson || options.includeTenures !== undefined || options.types?.length) {
+    return resolveIncludeTenures(options, !isPerson);
+  }
+  const links = await fetchLinkRows([root.id], {
+    includeDisputed: options.includeDisputed,
+    includeTenures: true,
+  });
+  return links.length > 0 && links.every((l) => l.type === "tenure");
+}
+
 /** The graph around one node: up to `depth` hops, at most `limit` nodes, closest and family first. */
 export async function getEgoGraph(
   slugOrId: string,
-  options: EgoGraphOptions = {},
+  requested: EgoGraphOptions = {},
 ): Promise<EgoGraphView> {
   const root = await resolveNode(slugOrId);
+  const includeTenures = await openWithTenures(root, requested);
+  const options = { ...requested, includeTenures };
   const depth = clamp(options.depth, 1, 4, 2);
   const limit = clamp(options.limit, 5, 200, 40);
   // Every graph opens on the core links only (succession, founding); family and weaker links
@@ -541,7 +601,7 @@ export async function getEgoGraph(
     graphNodes([...ids]),
     describeSubgraph(ids, options, minImportance),
   ]);
-  return { rootId: root.id, nodes, edges, hidden, truncated, minImportance };
+  return { rootId: root.id, nodes, edges, hidden, truncated, minImportance, includeTenures };
 }
 
 /**
@@ -551,8 +611,11 @@ export async function getEgoGraph(
 export async function expandEgoGraph(
   nodeId: string,
   known: string[],
-  options: EgoGraphOptions = {},
+  requested: EgoGraphOptions = {},
 ): Promise<EgoGraphView> {
+  // Never guessed from the kind of `nodeId`: the rule belongs to the graph being expanded.
+  const includeTenures = resolveIncludeTenures(requested, false);
+  const options = { ...requested, includeTenures };
   const limit = clamp(options.limit, 1, 100, 30);
   // Loading more around a node reveals everything, most important links first.
   const minImportance = clamp(options.minImportance, 1, 5, 1);
@@ -579,6 +642,7 @@ export async function expandEgoGraph(
     hidden,
     truncated,
     minImportance,
+    includeTenures,
   };
 }
 

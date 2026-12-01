@@ -16,10 +16,19 @@ const EgoGraph = dynamic(() => import("@lineagraph/ui/graph").then((m) => m.EgoG
   ),
 });
 
-type Props = { initial?: { slug: string; name: string } };
+type Props = {
+  initial?: { slug: string; name: string };
+  /** Why the link's own node could not be opened; shown until another one is picked. */
+  initialStatus?: "not-found" | "error";
+};
+
+const statusMessage = {
+  "not-found": "Không tìm thấy nhân vật hoặc chính thể này. Bạn hãy chọn mục khác.",
+  error: "Không tải được dữ liệu. Bạn hãy thử lại sau.",
+};
 
 // Pick someone, see the people around them, grow the picture on demand.
-export function GraphExplorer({ initial }: Props) {
+export function GraphExplorer({ initial, initialStatus }: Props) {
   const [node, setNode] = useState(initial ?? null);
   const [pickerKey, setPickerKey] = useState(0);
 
@@ -34,6 +43,11 @@ export function GraphExplorer({ initial }: Props) {
 
   return (
     <>
+      {!node && initialStatus && (
+        <p role="status" className="mb-4 rounded-xl border px-4 py-3 text-sm">
+          {statusMessage[initialStatus]}
+        </p>
+      )}
       <div className="max-w-md">
         <NodePicker
           key={pickerKey}

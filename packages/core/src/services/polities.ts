@@ -191,10 +191,11 @@ export async function getPolityForEdit(slugOrId: string) {
   };
 }
 
-export async function createPolity(input: PolityInput) {
+/** `options.slug` is used as is: a taken one is rejected by the database. */
+export async function createPolity(input: PolityInput, options: { slug?: string } = {}) {
   // One statement after one slug lookup, like createPerson.
   const id = randomUUID();
-  const slug = await uniqueSlug(input.names);
+  const slug = options.slug ?? (await uniqueSlug(input.names));
   const started = dateInsert(input.started);
   const ended = dateInsert(input.ended);
   await db.execute(sql`

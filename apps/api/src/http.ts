@@ -50,11 +50,33 @@ export const strQuery = (value: unknown): string | undefined =>
 /** A flag such as `?noSource=1`. */
 export const flagQuery = (value: unknown): boolean => value === "1" || value === "true";
 
+/** Optional yes/no query value: absent -> undefined, anything but 0/1/true/false -> 400. */
+export function boolQuery(value: unknown, name: string): boolean | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (value === "1" || value === "true") return true;
+  if (value === "0" || value === "false") return false;
+  throw new ServiceError(400, `Tham số ${name} phải là 0 hoặc 1`);
+}
+
 /** Optional integer query value: absent -> undefined, anything that is not an integer -> 400. */
 export function intQuery(value: unknown, name: string): number | undefined {
   if (value === undefined || value === "") return undefined;
   const n = typeof value === "string" ? Number(value) : NaN;
   if (!Number.isInteger(n)) throw new ServiceError(400, `Tham số ${name} phải là số nguyên`);
+  return n;
+}
+
+/** Like intQuery, but a number outside min-max is also a 400. */
+export function rangeQuery(
+  value: unknown,
+  name: string,
+  min: number,
+  max: number,
+): number | undefined {
+  const n = intQuery(value, name);
+  if (n !== undefined && (n < min || n > max)) {
+    throw new ServiceError(400, `Tham số ${name} phải từ ${min} đến ${max}`);
+  }
   return n;
 }
 

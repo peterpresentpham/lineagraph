@@ -13,9 +13,9 @@ export function SiteHeader() {
   const pathname = usePathname();
   return (
     <header className="glass sticky top-0 z-30 border-b print:hidden">
-      <div className="container-page h-header flex items-center gap-4 lg:gap-8">
+      <div className="container-page h-header flex items-center gap-4 xl:gap-6">
         <Logo />
-        <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
+        <nav aria-label="Điều hướng chính" className="hidden items-center xl:flex">
           {nav.map((item) => {
             const active = isActive(pathname, item);
             return (
@@ -24,7 +24,7 @@ export function SiteHeader() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "text-muted-foreground hover:text-foreground relative rounded-lg px-3 py-2 text-sm font-medium no-underline transition-colors hover:no-underline",
+                  "text-muted-foreground hover:text-foreground relative whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium no-underline transition-colors hover:no-underline",
                   active &&
                     "text-foreground after:bg-brand-gradient after:absolute after:inset-x-3 after:-bottom-[13px] after:h-0.5 after:rounded-full",
                 )}
@@ -34,7 +34,7 @@ export function SiteHeader() {
             );
           })}
         </nav>
-        <div className="ml-auto hidden w-48 md:block xl:w-72">
+        <div className="ml-auto hidden w-48 md:block 2xl:w-72">
           <SearchBox />
         </div>
         <ThemeToggle className="ml-auto md:ml-0" />
@@ -44,7 +44,7 @@ export function SiteHeader() {
       </div>
       <nav
         aria-label="Điều hướng chính"
-        className="px-gutter flex gap-1 overflow-x-auto pb-2 lg:hidden"
+        className="px-gutter flex gap-1 overflow-x-auto pb-2 xl:hidden"
       >
         {nav.map((item) => {
           const active = isActive(pathname, item);

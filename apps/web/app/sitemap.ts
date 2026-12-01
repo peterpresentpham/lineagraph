@@ -25,8 +25,8 @@ async function allRecords(path: string): Promise<Listed[]> {
   return records;
 }
 
-// Pages worth indexing. Search results, the relation finder and the graph are left out: they
-// depend on what the visitor types and are marked noindex.
+// Pages worth indexing. Search results, the relation finder, the graph and the family trees are
+// left out: they depend on what the visitor picks and are marked noindex.
 const staticRoutes: { path: string; priority: number; changeFrequency: "weekly" | "monthly" }[] = [
   { path: "", priority: 1, changeFrequency: "weekly" },
   { path: "/persons", priority: 0.7, changeFrequency: "weekly" },

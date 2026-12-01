@@ -152,6 +152,9 @@ export default async function PersonPage({ params }: Props) {
       {person.relations.some((r) => ["child_of", "spouse_of", "parent_of"].includes(r.type)) && (
         <Section title="Gia đình">
           <FamilySection relations={person.relations} />
+          <p className="mt-4">
+            <Link href={`/tree/${encodeURIComponent(person.slug)}`}>Xem cây gia phả</Link>
+          </p>
         </Section>
       )}
 

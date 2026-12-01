@@ -1,4 +1,4 @@
-import { History, Landmark, Network, Route, Swords, Trophy, Users } from "lucide-react";
+import { GitFork, History, Landmark, Network, Route, Swords, Trophy, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type NavItem = {
@@ -14,6 +14,7 @@ export const nav: NavItem[] = [
   { href: "/polities", label: "Chính thể", icon: Landmark, also: ["/polity/"] },
   { href: "/events", label: "Sự kiện", icon: Swords, also: ["/event/"] },
   { href: "/graph", label: "Sơ đồ", icon: Network },
+  { href: "/tree", label: "Cây gia phả", icon: GitFork },
   { href: "/relations", label: "Tìm quan hệ", icon: Route },
   { href: "/timeline", label: "Dòng thời gian", icon: History },
   { href: "/thu-thach", label: "Thử thách", icon: Trophy },

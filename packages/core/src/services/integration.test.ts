@@ -8,7 +8,13 @@ const url = process.env.TEST_DATABASE_URL;
 
 type Core = typeof import("../index");
 let core: Core;
-const created: { persons: string[]; polities: string[]; relations: string[] } = {
+const created: {
+  tenures: string[];
+  persons: string[];
+  polities: string[];
+  relations: string[];
+} = {
+  tenures: [],
   persons: [],
   polities: [],
   relations: [],
@@ -28,6 +34,7 @@ describe.skipIf(!url)("services against a real database", () => {
     if (!core) return;
     // Best effort clean-up of what the tests created (links first: a node with links is kept).
     for (const id of created.relations) await core.deleteRelationship(id).catch(() => undefined);
+    for (const id of created.tenures) await core.deleteTenure(id).catch(() => undefined);
     for (const id of created.persons) await core.deletePerson(id).catch(() => undefined);
     for (const id of created.polities) await core.deletePolity(id).catch(() => undefined);
     await core.sql.end();
@@ -499,6 +506,226 @@ describe.skipIf(!url)("services against a real database", () => {
     const core5 = await core.getEgoGraph(root.id, { minImportance: 5 });
     expect(core5.nodes.length).toBe(1);
     expect(core5.minImportance).toBe(5);
+  });
+
+  describe("offices in an ego graph", () => {
+    const polity = async (name: string) => {
+      const p = await core.createPolity(
+        core.polityInput.parse({ names: names(name), polityType: "state" }),
+      );
+      created.polities.push(p.id);
+      return p;
+    };
+    const tenure = async (
+      personId: string,
+      polityId: string,
+      officeType: string,
+      extra: object = {},
+    ) => {
+      const t = await core.createTenure(
+        core.tenureInput.parse({ personId, polityId, officeType, ...extra }),
+      );
+      created.tenures.push(t.id);
+    };
+    const relation = async (type: string, fromId: string, toId: string, extra: object = {}) => {
+      const r = await core.createRelationship(
+        core.relationshipInput.parse({ type, fromId, toId, ...extra }),
+      );
+      created.relations.push(r.id);
+    };
+
+    it("keeps offices out of a person's graph and expansion unless asked", async () => {
+      const tag = `Office${Date.now()}`;
+      const r = await person(`${tag} R`);
+      const x = await person(`${tag} X`);
+      const p = await polity(`${tag} P`);
+      await relation("founder_of", r.id, p.id);
+      await tenure(x.id, p.id, "emperor");
+
+      const graph = await core.getEgoGraph(r.id);
+      expect(graph.nodes.map((n) => n.id).sort()).toEqual([r.id, p.id].sort());
+      expect(graph.includeTenures).toBe(false);
+      expect(graph.hidden[p.id] ?? 0).toBe(0);
+
+      const known = [r.id, p.id];
+      const off = await core.expandEgoGraph(p.id, known, { includeTenures: false });
+      expect(off.nodes).toEqual([]);
+      expect(off.hidden[p.id] ?? 0).toBe(0);
+      expect(off.includeTenures).toBe(false);
+      const on = await core.expandEgoGraph(p.id, known, { includeTenures: true });
+      expect(on.nodes.map((n) => n.id)).toEqual([x.id]);
+      expect(on.edges.map((e) => e.type)).toEqual(["tenure"]);
+      expect(on.includeTenures).toBe(true);
+      expect((await core.expandEgoGraph(p.id, known)).includeTenures).toBe(false);
+    });
+
+    it("opens an office-only person at every threshold", async () => {
+      const tag = `Only${Date.now()}`;
+      const o = await person(`${tag} O`);
+      const y = await person(`${tag} Y`);
+      const q = await polity(`${tag} Q`);
+      await tenure(o.id, q.id, "general");
+      await tenure(y.id, q.id, "emperor");
+
+      for (const [minImportance, size] of [
+        [undefined, 3],
+        [5, 1],
+        [1, 3],
+      ] as const) {
+        const graph = await core.getEgoGraph(o.id, { minImportance });
+        expect(graph.includeTenures).toBe(true);
+        expect(graph.nodes).toHaveLength(size);
+      }
+    });
+
+    it("lets explicit choices override the office-only rule", async () => {
+      const tag = `Choice${Date.now()}`;
+      const o = await person(`${tag} O`);
+      const y = await person(`${tag} Y`);
+      const q = await polity(`${tag} Q`);
+      await tenure(o.id, q.id, "general");
+      await tenure(y.id, q.id, "emperor");
+
+      for (const [options, size, includeTenures] of [
+        [{ includeTenures: false }, 1, false],
+        [{ types: ["parent_of"] }, 1, false],
+        [{ types: ["tenure"] }, 3, true],
+        [{ types: ["tenure"], includeTenures: false }, 1, false],
+      ] as const) {
+        const graph = await core.getEgoGraph(o.id, {
+          ...options,
+          types: "types" in options ? [...options.types] : undefined,
+        });
+        expect(graph.includeTenures, JSON.stringify(options)).toBe(includeTenures);
+        expect(graph.nodes, JSON.stringify(options)).toHaveLength(size);
+      }
+    });
+
+    it("checks office-only with the disputed filter", async () => {
+      const tag = `Disputed${Date.now()}`;
+      const a = await person(`${tag} A`);
+      const b = await person(`${tag} B`);
+      const q = await polity(`${tag} Q`);
+      await tenure(a.id, q.id, "emperor");
+      await relation("sibling_of", a.id, b.id, { disputed: true });
+
+      const certain = await core.getEgoGraph(a.id, { includeDisputed: false });
+      expect(certain.includeTenures).toBe(true);
+      expect((await core.getEgoGraph(a.id)).includeTenures).toBe(false);
+      expect((await core.getEgoGraph(q.id)).includeTenures).toBe(true);
+    });
+
+    it("returns relation details but never office notes", async () => {
+      const tag = `Details${Date.now()}`;
+      const a = await person(`${tag} A`);
+      const b = await person(`${tag} B`);
+      const q = await polity(`${tag} Q`);
+      await relation("parent_of", a.id, b.id, {
+        start: { year: 1500 },
+        end: { year: 1510 },
+        note: "Ghi chú quan hệ",
+        disputed: true,
+        disputeNote: "Lý do tranh cãi",
+        confidence: 2,
+      });
+      await tenure(a.id, q.id, "emperor", {
+        start: { year: 1501 },
+        end: { year: 1505 },
+        confidence: 4,
+        note: "PRIVATE_OFFICE_NOTE",
+      });
+
+      const options = { includeTenures: true, minImportance: 1 };
+      for (const graph of [
+        await core.getEgoGraph(a.id, options),
+        await core.expandEgoGraph(a.id, [a.id], options),
+      ]) {
+        expect(graph.edges.find((e) => e.type === "parent_of")).toMatchObject({
+          start: { label: "1500" },
+          end: { label: "1510" },
+          note: "Ghi chú quan hệ",
+          disputeNote: "Lý do tranh cãi",
+          confidence: 2,
+        });
+        expect(graph.edges.find((e) => e.type === "tenure")).toMatchObject({
+          start: { label: "1501" },
+          end: { label: "1505" },
+          note: null,
+          disputeNote: null,
+          confidence: 4,
+        });
+        expect(JSON.stringify(graph)).not.toContain("PRIVATE_OFFICE_NOTE");
+      }
+    });
+  });
+
+  describe("family tree", () => {
+    const relation = async (type: string, fromId: string, toId: string, extra: object = {}) => {
+      const r = await core.createRelationship(
+        core.relationshipInput.parse({ type, fromId, toId, ...extra }),
+      );
+      created.relations.push(r.id);
+    };
+
+    it("returns people with generations, names and the couple", async () => {
+      const tag = `Tree${Date.now()}`;
+      const father = await person(`${tag} Cha`);
+      const mother = await person(`${tag} Mẹ`);
+      const child = await person(`${tag} Con`);
+      await relation("parent_of", father.id, child.id, { variant: "biological" });
+      await relation("parent_of", mother.id, child.id);
+
+      const tree = await core.getFamilyTree(child.slug);
+      expect(tree.rootId).toBe(child.id);
+      expect(Object.fromEntries(tree.people.map((p) => [p.name, p.generation]))).toEqual({
+        [`${tag} Con`]: 0,
+        [`${tag} Cha`]: -1,
+        [`${tag} Mẹ`]: -1,
+      });
+      expect(tree.couples).toEqual([
+        {
+          parentIds: [father.id, mother.id].sort(),
+          variant: "biological",
+          childIds: [child.id],
+          married: false,
+        },
+      ]);
+      const variants = new Map(tree.edges.map((e) => [e.source, e.variant]));
+      expect(variants.get(father.id)).toBe("biological");
+      expect(variants.get(mother.id)).toBeNull();
+      expect(tree.truncated).toBe(false);
+    });
+
+    it("leaves out deleted people and relations in dispute on request", async () => {
+      const tag = `TreeCut${Date.now()}`;
+      const root = await person(`${tag} Gốc`);
+      const father = await person(`${tag} Cha`);
+      const deleted = await person(`${tag} Con đã xoá`);
+      await relation("parent_of", father.id, root.id, { disputed: true });
+      await relation("parent_of", root.id, deleted.id);
+      const idsOf = (tree: Awaited<ReturnType<typeof core.getFamilyTree>>) =>
+        tree.people.map((p) => p.id).sort();
+
+      // deletePerson refuses while a relation points at the person, so delete the row directly.
+      await core.sql`update kg.node set deleted_at = now() where id = ${deleted.id}`;
+      try {
+        const tree = await core.getFamilyTree(root.id);
+        expect(idsOf(tree)).toEqual([root.id, father.id].sort());
+        expect(tree.people.some((p) => p.hasMoreRelatives)).toBe(false);
+        const certain = await core.getFamilyTree(root.id, { includeDisputed: false });
+        expect(idsOf(certain)).toEqual([root.id]);
+      } finally {
+        await core.sql`update kg.node set deleted_at = null where id = ${deleted.id}`;
+      }
+    });
+
+    it("only accepts a person", async () => {
+      const polity = await core.createPolity(
+        core.polityInput.parse({ names: names(`TreePolity${Date.now()}`), polityType: "state" }),
+      );
+      created.polities.push(polity.id);
+      await expect(core.getFamilyTree(polity.slug)).rejects.toMatchObject({ status: 404 });
+    });
   });
 
   it("offers near matches for a typo, and lists entries dated to a year", async () => {

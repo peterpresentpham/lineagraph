@@ -1,5 +1,5 @@
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   Background,
   Controls,
@@ -13,6 +13,10 @@ import {
   type NodeChange,
 } from "@xyflow/react";
 import { Button } from "../components/ui/button";
+import { EdgeDetails } from "./EdgeDetails";
+import { GraphLegend } from "./GraphLegend";
+import { edgeTypes } from "./OffsetEdge";
+import { draggedIds, relayout } from "./relayout";
 import {
   GraphUi,
   TypeFilter,
@@ -20,12 +24,21 @@ import {
   defaultLink,
   layout,
   nodeTypes,
-  placeAround,
   useColorMode,
   type EntityNodeData,
   type Pos,
 } from "./shared";
 import type { EgoApi, EgoGraphData, GraphEdge, GraphNode, RenderNodeLink } from "./types";
+import {
+  createExpansionGuard,
+  initialTenureState,
+  loadMoreMessage,
+  nextToExpand,
+  tenureReducer,
+  tenuresForExpand,
+  tenuresForLoad,
+  visibleGraph,
+} from "./visibility";
 
 const FIRST_LIMIT = 40;
 // Graphs bigger than this open zoomed on the middle node and its closest neighbours.
@@ -35,6 +48,8 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
 const MORE_LIMIT = 30;
 // How many past centres the breadcrumb keeps.
 const MAX_TRAIL = 8;
+// How many relationships the text list shows.
+const MAX_LISTED = 300;
 
 type Crumb = { id: string; slug: string; name: string };
 type Props = {
@@ -45,7 +60,7 @@ type Props = {
   height?: number;
   /** Called when the centre changes (the picker or the URL can follow). */
   onRootChange?: (node: GraphNode) => void;
-  /** Admin: click a relationship line. */
+  /** Admin: open a relationship. Offices, and everything without this, show their details. */
   onEdgeClick?: (edge: GraphEdge) => void;
   /** Admin: drag from one person's bottom dot to another's top dot. */
   onConnect?: (sourceId: string, targetId: string) => void;
@@ -77,12 +92,24 @@ function Inner({
   const [includeDisputed, setIncludeDisputed] = useState(true);
   // undefined = let the server choose (dynasties start with rulers only).
   const [minImportance, setMinImportance] = useState<number | undefined>(undefined);
+  const [tenures, dispatchTenures] = useReducer(tenureReducer, initialTenureState);
+  const [guard] = useState(createExpansionGuard);
   const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(new Set());
   const [rootRef, setRootRef] = useState(root);
   const [trail, setTrail] = useState<Crumb[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // The nodes the last "load more" or "+N" brought in, to tell when the filters hide them all.
+  const [addedIds, setAddedIds] = useState<string[]>([]);
+  // Set by "load more" for the one load it starts, which takes it as soon as it begins.
+  const idsBeforeLoad = useRef<Set<string> | null>(null);
+
+  // Only the id: the edge is looked up among the visible ones, so it cannot outlive them.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Where the focus goes back to when the details close.
+  const opener = useRef<HTMLElement | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
 
   const [graphNodes, setGraphNodes] = useState<Map<string, GraphNode>>(new Map());
   const [graphEdges, setGraphEdges] = useState<Map<string, GraphEdge>>(new Map());
@@ -92,41 +119,66 @@ function Inner({
   // Threshold the server actually applied (shown, and lowered one step by "Tải thêm").
   const [effMin, setEffMin] = useState(5);
   const [rfNodes, setRfNodes] = useState<Node<EntityNodeData>[]>([]);
-  // Bumped whenever the view should be re-framed (a new graph, or more people added).
+  // Nodes the viewer dragged since the graph was loaded; expanding never moves them.
+  const dragged = useRef<Set<string>>(new Set());
+  // Bumped whenever the view should be re-framed: only for a newly loaded graph, because framing
+  // it again after "+N" would move the node the viewer has just clicked.
   const [fitTick, setFitTick] = useState(0);
-  // The centre the default line filter was last applied for, so changing depth or the importance
-  // level does not undo the chips the viewer toggled.
-  const filterDefaultsFor = useRef<string | null>(null);
-
   // The parent changed the centre (for example through the person picker): start over there.
-  // (Skipped when the change only echoes a re-centre made inside the graph.)
-  const centre = useRef<{ id: string; slug: string } | null>(null);
+  // (Skipped when the change only echoes a re-centre made inside the graph.) `centre` is the
+  // centre being asked for, even while it loads or after it failed, so that going back to the
+  // previous one still loads it. `root` may be an id or a slug, hence both fields.
+  const centre = useRef<{ id?: string; slug?: string }>({ id: root, slug: root });
+  const changeRoot = useCallback((ref: string, next: { id?: string; slug?: string }) => {
+    centre.current = next;
+    setRootRef(ref);
+    // In the same update as the new centre, so that only one load starts.
+    dispatchTenures({ type: "root-changed" });
+  }, []);
   useEffect(() => {
-    if (centre.current && (centre.current.id === root || centre.current.slug === root)) return;
-    setRootRef(root);
+    if (centre.current.id === root || centre.current.slug === root) return;
+    changeRoot(root, { id: root, slug: root });
     setTrail([]);
-  }, [root]);
+  }, [root, changeRoot]);
 
+  // Only the viewer's own choice: sending back what the server applied would load twice.
+  const includeTenures = tenuresForLoad(tenures);
   const options = useMemo(
-    () => ({ depth, limit: FIRST_LIMIT, includeDisputed, minImportance }),
-    [depth, includeDisputed, minImportance],
+    () => ({ depth, limit: FIRST_LIMIT, includeDisputed, minImportance, includeTenures }),
+    [depth, includeDisputed, minImportance, includeTenures],
   );
 
   // Load the graph around `rootRef`.
   useEffect(() => {
     let cancelled = false;
+    const idsBefore = idsBeforeLoad.current;
+    idsBeforeLoad.current = null;
+    guard.graphChanged();
     setStatus("loading");
+    setMessage(null);
+    setAddedIds([]);
+    setSelectedId(null);
     api
       .graph(rootRef, options)
       .then((data) => {
         if (cancelled) return;
         const positions = layout(data.nodes, data.edges);
+        setSelectedId(null);
         setGraphNodes(new Map(data.nodes.map((n) => [n.id, n])));
         setGraphEdges(new Map(data.edges.map((e) => [e.id, e])));
         setHidden(data.hidden);
         setRootId(data.rootId);
         setTruncated(data.truncated);
         setEffMin(data.minImportance ?? 1);
+        setAddedIds(
+          idsBefore ? data.nodes.map((n) => n.id).filter((id) => !idsBefore.has(id)) : [],
+        );
+        dispatchTenures({
+          type: "loaded",
+          includeTenures: data.includeTenures,
+          tenureCount: data.edges.filter((e) => e.type === "tenure").length,
+        });
+        dragged.current = new Set();
         setRfNodes(
           data.nodes.map((n) => ({
             id: n.id,
@@ -137,18 +189,6 @@ function Inner({
         );
         const middle = data.nodes.find((n) => n.id === data.rootId);
         if (middle) {
-          // Office-holding lines clutter a person's picture, and a polity with many office-holders
-          // (a dynasty) turns into a fan of lines; the chip below brings them back.
-          if (filterDefaultsFor.current !== middle.id) {
-            filterDefaultsFor.current = middle.id;
-            const tenureLines = data.edges.filter((e) => e.type === "tenure").length;
-            setHiddenTypes((prev) => {
-              const next = new Set(prev);
-              if (middle.kind === "person" || tenureLines > 8) next.add("tenure");
-              else next.delete("tenure");
-              return next;
-            });
-          }
           centre.current = { id: middle.id, slug: middle.slug };
           setTrail((t) =>
             t.some((c) => c.id === middle.id)
@@ -156,6 +196,7 @@ function Inner({
               : [...t, { id: middle.id, slug: middle.slug, name: middle.name }].slice(-MAX_TRAIL),
           );
         }
+        guard.graphReady();
         setStatus("ready");
         setFitTick((t) => t + 1);
       })
@@ -165,7 +206,7 @@ function Inner({
     return () => {
       cancelled = true;
     };
-  }, [api, rootRef, options, reloadKey]);
+  }, [api, rootRef, options, reloadKey, guard]);
 
   useEffect(() => {
     if (fitTick === 0) return;
@@ -188,82 +229,100 @@ function Inner({
 
   const expand = useCallback(
     async (nodeId: string) => {
+      const version = guard.start();
+      if (version === null) return;
       setBusy(true);
       setMessage(null);
+      setAddedIds([]);
       try {
         const data: EgoGraphData = await api.expand(nodeId, [...graphNodes.keys()], {
           limit: MORE_LIMIT,
           includeDisputed,
+          includeTenures: tenuresForExpand(tenures),
         });
+        // The viewer moved to another graph meanwhile: this answer is about the old one.
+        if (!guard.isCurrent(version)) return;
         if (data.nodes.length === 0) setMessage("Không còn ai để tải thêm.");
-        setGraphNodes((prev) => new Map([...prev, ...data.nodes.map((n) => [n.id, n] as const)]));
-        setGraphEdges((prev) => new Map([...prev, ...data.edges.map((e) => [e.id, e] as const)]));
+        setAddedIds(data.nodes.map((n) => n.id));
+        // Everything loaded takes part, filtered out or not, so toggling a filter moves nothing.
+        const allNodes = new Map([...graphNodes, ...data.nodes.map((n) => [n.id, n] as const)]);
+        const allEdges = new Map([...graphEdges, ...data.edges.map((e) => [e.id, e] as const)]);
+        setGraphNodes(allNodes);
+        setGraphEdges(allEdges);
         setHidden(data.hidden);
         setRfNodes((prev) => {
-          const anchor = prev.find((n) => n.id === nodeId)?.position ?? { x: 0, y: 0 };
-          const fresh = placeAround(
-            anchor,
-            data.nodes.length,
-            prev.map((n) => n.position),
-          );
+          // Read from `prev`: a node may have been dragged while the API was answering.
+          const positions = relayout({
+            nodes: [...allNodes.values()],
+            edges: [...allEdges.values()],
+            current: new Map(prev.map((n) => [n.id, n.position])),
+            anchorId: nodeId,
+            pinned: dragged.current,
+          });
+          const existing = new Set(prev.map((n) => n.id));
+          const added: Node<EntityNodeData>[] = data.nodes
+            .filter((n) => !existing.has(n.id))
+            .map((n) => ({
+              id: n.id,
+              type: "entity",
+              position: positions.get(n.id)!,
+              data: { node: n, isRoot: false, hidden: data.hidden[n.id] ?? 0 },
+            }));
           const updated = prev.map((n) => ({
             ...n,
+            position: positions.get(n.id) ?? n.position,
             data: { ...n.data, hidden: data.hidden[n.id] ?? 0 },
-          }));
-          const added: Node<EntityNodeData>[] = data.nodes.map((n, i) => ({
-            id: n.id,
-            type: "entity",
-            position: fresh[i]!,
-            data: { node: n, isRoot: false, hidden: data.hidden[n.id] ?? 0 },
           }));
           return [...updated, ...added];
         });
-        setFitTick((t) => t + 1);
       } catch {
-        setMessage("Không tải thêm được, thử lại sau.");
+        if (guard.isCurrent(version)) setMessage("Không tải thêm được, thử lại sau.");
       } finally {
+        guard.finish();
         setBusy(false);
       }
     },
-    [api, graphNodes, includeDisputed],
+    [api, graphNodes, graphEdges, includeDisputed, tenures, guard],
   );
 
   const recenter = useCallback(
     (node: GraphNode) => {
-      centre.current = { id: node.id, slug: node.slug };
-      setRootRef(node.id);
+      changeRoot(node.id, { id: node.id, slug: node.slug });
       onRootChange?.(node);
     },
-    [onRootChange],
+    [onRootChange, changeRoot],
+  );
+
+  // Everything that was loaded stays in state; only this part of it is drawn, counted and listed.
+  const rootKind = graphNodes.get(rootId)?.kind ?? "person";
+  const showAllTenures = tenures.showAll ?? false;
+  const visible = useMemo(
+    () =>
+      visibleGraph({
+        rootId,
+        rootKind,
+        nodeIds: graphNodes.keys(),
+        edges: [...graphEdges.values()],
+        hiddenTypes,
+        showAllTenures,
+      }),
+    [rootId, rootKind, graphNodes, graphEdges, hiddenTypes, showAllTenures],
   );
 
   // "Load more": first reveal the next importance tier for the whole graph; once every tier is
-  // open, expand the node closest to the centre that still has people hidden.
+  // open, expand the visible node closest to the centre that still has people hidden.
+  const nextId = nextToExpand(rootId, visible, hidden);
   const loadMore = () => {
     if (effMin > 1) {
+      idsBeforeLoad.current = new Set(graphNodes.keys());
       setMinImportance(effMin - 1);
-      return;
-    }
-    const dist = new Map<string, number>([[rootId, 0]]);
-    const queue = [rootId];
-    while (queue.length) {
-      const id = queue.shift()!;
-      for (const e of graphEdges.values()) {
-        const other = e.source === id ? e.target : e.target === id ? e.source : null;
-        if (other && !dist.has(other)) {
-          dist.set(other, dist.get(id)! + 1);
-          queue.push(other);
-        }
-      }
-    }
-    const next = [...graphNodes.keys()]
-      .filter((id) => (hidden[id] ?? 0) > 0)
-      .sort((a, b) => (dist.get(a) ?? 99) - (dist.get(b) ?? 99))[0];
-    if (next) void expand(next);
+    } else if (nextId) void expand(nextId);
   };
-  const totalHidden = Object.values(hidden).reduce((s, n) => s + n, 0);
+  const totalHidden = [...visible.nodeIds].reduce((sum, id) => sum + (hidden[id] ?? 0), 0);
+  const notice = message ?? loadMoreMessage(addedIds, visible.nodeIds);
 
   const onNodesChange = useCallback((changes: NodeChange<Node<EntityNodeData>>[]) => {
+    for (const id of draggedIds(changes)) dragged.current.add(id);
     setRfNodes((prev) => applyNodeChanges(changes, prev));
   }, []);
 
@@ -271,10 +330,32 @@ function Inner({
     () => new Map<string, Pos>(rfNodes.map((n) => [n.id, n.position])),
     [rfNodes],
   );
-  const edges = useMemo(
-    () => buildEdges([...graphEdges.values()], positions, hiddenTypes),
-    [graphEdges, positions, hiddenTypes],
+  const visibleNodes = useMemo(
+    () => rfNodes.filter((n) => visible.nodeIds.has(n.id)),
+    [rfNodes, visible],
   );
+  const edges = useMemo(() => buildEdges(visible.edges, positions), [visible, positions]);
+
+  const selected = visible.edges.find((e) => e.id === selectedId);
+  // Closed for good when its line goes away: showing the line again must not reopen it.
+  useEffect(() => {
+    if (selectedId && !selected) setSelectedId(null);
+  }, [selectedId, selected]);
+
+  // The one way to open a relationship, for both the lines and the text list.
+  const openEdge = (edge: GraphEdge, from: HTMLElement | null) => {
+    if (onEdgeClick && edge.type !== "tenure") {
+      onEdgeClick(edge);
+      return;
+    }
+    opener.current = from;
+    setSelectedId(edge.id);
+  };
+  const closeDetails = () => {
+    setSelectedId(null);
+    (opener.current?.isConnected ? opener.current : frame.current)?.focus();
+  };
+  const nameOf = (id: string) => graphNodes.get(id)?.name ?? "";
 
   const toggleType = (type: string) =>
     setHiddenTypes((prev) => {
@@ -340,16 +421,30 @@ function Inner({
           />
           Gồm quan hệ còn tranh cãi
         </label>
+        <label className="text-muted-foreground flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={rootKind === "person" ? (tenures.manual ?? tenures.applied) : showAllTenures}
+            onChange={(e) => dispatchTenures({ type: "choose", rootKind, value: e.target.checked })}
+          />
+          Hiện chức vụ
+        </label>
         <span className="text-muted-foreground">
-          {graphNodes.size} người hiển thị
+          {visible.nodeIds.size} ô hiển thị
           {totalHidden > 0 ? `, còn ${totalHidden} liên kết chưa hiện` : ""}
         </span>
-        {totalHidden > 0 && (
-          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={loadMore}>
+        {(effMin > 1 || nextId) && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={busy || status !== "ready"}
+            onClick={loadMore}
+          >
             {busy ? "Đang tải..." : "Tải thêm"}
           </Button>
         )}
-        {message && <span className="text-muted-foreground">{message}</span>}
+        {notice && <span className="text-muted-foreground">{notice}</span>}
       </div>
       {trail.length > 1 && (
         <nav
@@ -367,7 +462,7 @@ function Inner({
                   className="hover:text-primary hover:underline"
                   onClick={() => {
                     setTrail(trail.slice(0, i));
-                    setRootRef(c.id);
+                    changeRoot(c.id, { id: c.id, slug: c.slug });
                   }}
                 >
                   {c.name}
@@ -380,8 +475,11 @@ function Inner({
       <div className="mb-3">
         <TypeFilter edges={[...graphEdges.values()]} hidden={hiddenTypes} onToggle={toggleType} />
       </div>
+      <GraphLegend />
       <div
-        className="bg-card shadow-card relative overflow-hidden rounded-2xl border"
+        ref={frame}
+        tabIndex={-1}
+        className="bg-card shadow-card focus-visible:ring-ring relative overflow-hidden rounded-2xl border outline-none focus-visible:ring-2"
         style={{ height }}
       >
         {status !== "ready" && (
@@ -390,41 +488,69 @@ function Inner({
           </div>
         )}
         <ReactFlow
-          nodes={rfNodes}
+          nodes={visibleNodes}
           edges={edges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           colorMode={colorMode}
           onNodesChange={onNodesChange}
           onEdgeClick={(_, edge) => {
             const e = graphEdges.get(edge.id);
-            if (e) onEdgeClick?.(e);
+            if (e) openEdge(e, frame.current);
           }}
           onConnect={handleConnect}
           nodesConnectable={Boolean(onConnect)}
           elementsSelectable={false}
+          edgesFocusable={false}
           minZoom={0.2}
           maxZoom={1.6}
         >
           <Background gap={20} />
           <Controls showInteractive={false} />
-          {rfNodes.length > 12 && (
+          {visibleNodes.length > 12 && (
             <MiniMap pannable zoomable ariaLabel="Bản đồ thu nhỏ" className="!bg-card" />
           )}
         </ReactFlow>
       </div>
-      {/* The picture is not readable by assistive technology, so the same relations as text. */}
-      <ul className="sr-only" aria-label="Danh sách quan hệ trong sơ đồ">
-        {[...graphEdges.values()].slice(0, 300).map((e) => (
-          <li key={e.id}>
-            {graphNodes.get(e.source)?.name} · {e.typeLabel} · {graphNodes.get(e.target)?.name}
-          </li>
-        ))}
-      </ul>
+      {selected && (
+        <EdgeDetails
+          key={selected.id}
+          edge={selected}
+          source={nameOf(selected.source)}
+          target={nameOf(selected.target)}
+          onClose={closeDetails}
+        />
+      )}
+      {/* The picture cannot be read by assistive technology or used with a keyboard, so the same
+          relations as a list of buttons. */}
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer font-medium">
+          Danh sách quan hệ ({visible.edges.length})
+        </summary>
+        {visible.edges.length > MAX_LISTED && (
+          <p className="text-muted-foreground mt-2">Chỉ hiện {MAX_LISTED} quan hệ đầu tiên</p>
+        )}
+        <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto">
+          {visible.edges.slice(0, MAX_LISTED).map((e) => (
+            <li key={e.id}>
+              <button
+                type="button"
+                className="hover:text-primary focus-visible:ring-ring w-full rounded-sm px-1 py-1 text-left outline-none hover:underline focus-visible:ring-2"
+                onClick={(event) => openEdge(e, event.currentTarget)}
+              >
+                {nameOf(e.source)} · {e.typeLabel} · {nameOf(e.target)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
       <p className="text-muted-foreground mt-2 text-xs">
         Kéo để di chuyển, cuộn hoặc chụm hai ngón để phóng to. Bấm vào tên để xem trang của người
         đó, bấm biểu tượng ◎ để lấy người đó làm trung tâm, bấm “+N” để hiện thêm người liên quan.
         {truncated ? " Sơ đồ đã được giới hạn số người." : ""}
-        {onEdgeClick ? " Bấm vào đường nối để sửa quan hệ." : ""}
+        {onEdgeClick
+          ? " Bấm vào đường nối để sửa quan hệ."
+          : " Bấm vào đường nối hoặc mở danh sách quan hệ để xem chi tiết."}
         {onConnect ? " Kéo từ chấm dưới của một ô sang chấm trên của ô khác để thêm quan hệ." : ""}
       </p>
     </GraphUi.Provider>

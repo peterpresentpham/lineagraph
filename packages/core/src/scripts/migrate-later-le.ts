@@ -1,8 +1,11 @@
-// One-off content migration: remaining Lê Sơ kings (1497-1527), Lê Trung Hưng kings
+// Sample data for a development database: remaining Lê Sơ kings (1497-1527), Lê Trung Hưng kings
 // (1533-1789), the 12 chúa Trịnh and 9 chúa Nguyễn, plus Nguyễn Kim as the connecting figure.
-// Safe to re-run: every insert is keyed by slug/code and skipped if it already exists.
+// Can be re-run: each record is looked up first and created only when missing; existing records
+// are never changed. It stops when a slug it needs belongs to a deleted record or to one of the
+// wrong kind. It is not one transaction, so after a failure, fix the cause and run it again.
+// It only writes to a local database unless --allow-remote-database is passed.
 //
-// Run with: pnpm --filter @lineagraph/core exec tsx src/scripts/migrate-later-le.ts
+// Run with: pnpm db:sample (after db:migrate and db:seed)
 //
 // Sourcing note: facts were cross-checked against Vietnamese/English Wikipedia and a handful of
 // secondary history sites (see the session report), not the primary chronicles directly.
@@ -10,9 +13,10 @@
 // project's convention — they are not a claim that this script's author re-read that source.
 // A few genuinely uncertain points are called out in `note` fields instead of being guessed at.
 
-import { eq, sql as dsql } from "drizzle-orm";
+import { pathToFileURL } from "node:url";
+import { sql as dsql } from "drizzle-orm";
 import { db, sql } from "../db";
-import { node } from "../schema/kg";
+import { toRow } from "../services/dates";
 import {
   createPerson,
   createPolity,
@@ -23,6 +27,8 @@ import {
   type PersonInput,
   type PolityInput,
 } from "../index";
+import { assertWritableTarget } from "./database-guard";
+import { findCitation, findNode, findRelation, findTenure } from "./find-existing";
 
 type DatePart = { year: number; month?: number; day?: number; approximate: boolean } | null;
 const d = (year: number, month?: number, day?: number, approximate = false): DatePart => ({
@@ -60,6 +66,9 @@ async function ensureSource(title: string, author: string | null, kind: string) 
 
 type PersonDef = {
   key: string;
+  // Fixed, so a re-run finds the same record: names that differ only in their marks would
+  // otherwise share a slug and get a suffix that depends on what is already there.
+  slug: string;
   name: string;
   otherNames?: { name: string; kind: string }[];
   sex: "male" | "female" | "unknown";
@@ -69,10 +78,11 @@ type PersonDef = {
   source: "dvsktt" | "cuong_muc" | "dai_nam";
 };
 
-const persons: PersonDef[] = [
+export const persons: PersonDef[] = [
   // --- Lê Sơ, phần còn thiếu (1497-1527) ---
   {
     key: "le_hien_tong",
+    slug: "le-hien-tong",
     name: "Lê Hiến Tông",
     otherNames: [{ name: "Lê Tranh", kind: "birth" }],
     sex: "male",
@@ -84,6 +94,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "truong_lac",
+    slug: "truong-lac-hoang-hau",
     name: "Trường Lạc Hoàng hậu",
     otherNames: [{ name: "Nguyễn Thị Hằng", kind: "birth" }],
     sex: "female",
@@ -92,6 +103,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trang_thuan",
+    slug: "trang-thuan-hoang-hau",
     name: "Trang Thuận Hoàng hậu",
     otherNames: [{ name: "Nguyễn Thị Hoàn", kind: "birth" }],
     sex: "female",
@@ -100,6 +112,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_tuc_tong",
+    slug: "le-tuc-tong",
     name: "Lê Túc Tông",
     otherNames: [{ name: "Lê Thuần", kind: "birth" }],
     sex: "male",
@@ -110,6 +123,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_uy_muc",
+    slug: "le-uy-muc",
     name: "Lê Uy Mục",
     otherNames: [{ name: "Lê Tuấn", kind: "birth" }],
     sex: "male",
@@ -121,6 +135,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_tuong_duc",
+    slug: "le-tuong-duc",
     name: "Lê Tương Dực",
     otherNames: [
       { name: "Lê Oanh", kind: "birth" },
@@ -135,6 +150,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "kham_duc",
+    slug: "kham-duc-hoang-hau",
     name: "Khâm Đức Hoàng hậu",
     otherNames: [{ name: "Nguyễn Thị Đạo", kind: "birth" }],
     sex: "female",
@@ -143,6 +159,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_chieu_tong",
+    slug: "le-chieu-tong",
     name: "Lê Chiêu Tông",
     otherNames: [{ name: "Lê Y", kind: "birth" }],
     sex: "male",
@@ -154,6 +171,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_cung_hoang",
+    slug: "le-cung-hoang",
     name: "Lê Cung Hoàng",
     otherNames: [{ name: "Lê Xuân", kind: "birth" }],
     sex: "male",
@@ -167,6 +185,7 @@ const persons: PersonDef[] = [
   // --- Lê Trung Hưng (1533-1789) ---
   {
     key: "le_trang_tong",
+    slug: "le-trang-tong",
     name: "Lê Trang Tông",
     sex: "male",
     birth: d(1515),
@@ -177,6 +196,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_trung_tong",
+    slug: "le-trung-tong",
     name: "Lê Trung Tông",
     sex: "male",
     birth: d(1535),
@@ -186,6 +206,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_anh_tong",
+    slug: "le-anh-tong",
     name: "Lê Anh Tông",
     otherNames: [{ name: "Lê Duy Bang", kind: "birth" }],
     sex: "male",
@@ -197,6 +218,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_the_tong",
+    slug: "le-the-tong",
     name: "Lê Thế Tông",
     sex: "male",
     birth: d(1567, 11),
@@ -206,6 +228,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_kinh_tong",
+    slug: "le-kinh-tong",
     name: "Lê Kính Tông",
     sex: "male",
     birth: d(1588),
@@ -216,6 +239,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_than_tong",
+    slug: "le-than-tong",
     name: "Lê Thần Tông",
     sex: "male",
     birth: d(1607, 11, 19),
@@ -226,6 +250,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_chan_tong",
+    slug: "le-chan-tong",
     name: "Lê Chân Tông",
     sex: "male",
     birth: d(1630),
@@ -235,6 +260,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_huyen_tong",
+    slug: "le-huyen-tong",
     name: "Lê Huyền Tông",
     sex: "male",
     birth: d(1654),
@@ -244,6 +270,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_gia_tong",
+    slug: "le-gia-tong",
     name: "Lê Gia Tông",
     sex: "male",
     birth: d(1661),
@@ -253,6 +280,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_hy_tong",
+    slug: "le-hy-tong",
     name: "Lê Hy Tông",
     otherNames: [{ name: "Lê Duy Hợp", kind: "birth" }],
     sex: "male",
@@ -264,6 +292,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_du_tong",
+    slug: "le-du-tong",
     name: "Lê Dụ Tông",
     otherNames: [{ name: "Lê Duy Đường", kind: "birth" }],
     sex: "male",
@@ -275,6 +304,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_duy_phuong",
+    slug: "le-duy-phuong",
     name: "Lê Duy Phường",
     otherNames: [{ name: "Lê Đế Duy Phường", kind: "alias" }],
     sex: "male",
@@ -286,6 +316,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_thuan_tong",
+    slug: "le-thuan-tong",
     name: "Lê Thuần Tông",
     otherNames: [{ name: "Lê Duy Tường", kind: "birth" }],
     sex: "male",
@@ -297,6 +328,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_y_tong",
+    slug: "le-y-tong",
     name: "Lê Ý Tông",
     sex: "male",
     birth: d(1719, 3, 29),
@@ -306,6 +338,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_hien_tong_2",
+    slug: "le-hien-tong-2",
     name: "Lê Hiển Tông",
     otherNames: [{ name: "Lê Duy Diêu", kind: "birth" }],
     sex: "male",
@@ -317,6 +350,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "le_chieu_thong",
+    slug: "le-chieu-thong",
     name: "Lê Chiêu Thống",
     otherNames: [
       { name: "Lê Duy Khiêm", kind: "birth" },
@@ -333,6 +367,7 @@ const persons: PersonDef[] = [
   // --- Nguyễn Kim (nhân vật gốc nối chúa Trịnh và chúa Nguyễn) ---
   {
     key: "nguyen_kim",
+    slug: "nguyen-kim",
     name: "Nguyễn Kim",
     sex: "male",
     birth: d(1468),
@@ -345,6 +380,7 @@ const persons: PersonDef[] = [
   // --- 12 đời chúa Trịnh ---
   {
     key: "trinh_kiem",
+    slug: "trinh-kiem",
     name: "Trịnh Kiểm",
     otherNames: [{ name: "Minh Khang Thái Vương", kind: "posthumous" }],
     sex: "male",
@@ -356,6 +392,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_tung",
+    slug: "trinh-tung",
     name: "Trịnh Tùng",
     otherNames: [{ name: "Bình An Vương", kind: "posthumous" }],
     sex: "male",
@@ -366,6 +403,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_trang",
+    slug: "trinh-trang",
     name: "Trịnh Tráng",
     sex: "male",
     birth: d(1577),
@@ -375,6 +413,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "dang_thi_ngoc_bao",
+    slug: "dang-thi-ngoc-bao",
     name: "Đặng Thị Ngọc Bảo",
     sex: "female",
     summary: "Vợ Trịnh Tùng, mẹ Trịnh Tráng.",
@@ -382,6 +421,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_tac",
+    slug: "trinh-tac",
     name: "Trịnh Tạc",
     sex: "male",
     birth: d(1606, 4, 11),
@@ -391,6 +431,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_can",
+    slug: "trinh-can",
     name: "Trịnh Căn",
     otherNames: [{ name: "Định Nam Vương", kind: "posthumous" }],
     sex: "male",
@@ -401,6 +442,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "vu_thi_ngoc_le",
+    slug: "vu-thi-ngoc-le",
     name: "Vũ Thị Ngọc Lễ",
     sex: "female",
     summary: "Vợ Trịnh Tạc, mẹ Trịnh Căn.",
@@ -408,6 +450,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_cuong",
+    slug: "trinh-cuong",
     name: "Trịnh Cương",
     sex: "male",
     birth: d(1686),
@@ -418,6 +461,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_giang",
+    slug: "trinh-giang",
     name: "Trịnh Giang",
     sex: "male",
     birth: d(1711, 10, 14),
@@ -427,6 +471,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_doanh",
+    slug: "trinh-doanh",
     name: "Trịnh Doanh",
     otherNames: [{ name: "Minh Đô Vương", kind: "posthumous" }],
     sex: "male",
@@ -437,6 +482,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_sam",
+    slug: "trinh-sam",
     name: "Trịnh Sâm",
     otherNames: [{ name: "Tĩnh Đô Vương", kind: "posthumous" }],
     sex: "male",
@@ -447,6 +493,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_can_2",
+    slug: "trinh-can-2",
     name: "Trịnh Cán",
     otherNames: [{ name: "Điện Đô Vương", kind: "posthumous" }],
     sex: "male",
@@ -458,6 +505,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_khai",
+    slug: "trinh-khai",
     name: "Trịnh Khải",
     otherNames: [{ name: "Trịnh Tông", kind: "alias" }],
     sex: "male",
@@ -469,6 +517,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "trinh_bong",
+    slug: "trinh-bong",
     name: "Trịnh Bồng",
     sex: "male",
     birth: d(1740),
@@ -481,6 +530,7 @@ const persons: PersonDef[] = [
   // --- 9 đời chúa Nguyễn ---
   {
     key: "nguyen_hoang",
+    slug: "nguyen-hoang",
     name: "Nguyễn Hoàng",
     otherNames: [
       { name: "Chúa Tiên", kind: "alias" },
@@ -495,6 +545,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "nguyen_phuc_nguyen",
+    slug: "nguyen-phuc-nguyen",
     name: "Nguyễn Phúc Nguyên",
     otherNames: [{ name: "Chúa Sãi", kind: "alias" }],
     sex: "male",
@@ -505,6 +556,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "nguyen_phuc_lan",
+    slug: "nguyen-phuc-lan",
     name: "Nguyễn Phúc Lan",
     otherNames: [{ name: "Chúa Thượng", kind: "alias" }],
     sex: "male",
@@ -515,6 +567,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "doan_thi_ngoc",
+    slug: "doan-thi-ngoc",
     name: "Đoàn Thị Ngọc",
     sex: "female",
     summary: "Vợ Nguyễn Phúc Lan, mẹ Nguyễn Phúc Tần.",
@@ -522,6 +575,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "nguyen_phuc_tan",
+    slug: "nguyen-phuc-tan",
     name: "Nguyễn Phúc Tần",
     otherNames: [{ name: "Chúa Hiền", kind: "alias" }],
     sex: "male",
@@ -532,6 +586,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "nguyen_phuc_thai",
+    slug: "nguyen-phuc-thai",
     name: "Nguyễn Phúc Thái",
     otherNames: [
       { name: "Nguyễn Phúc Trăn", kind: "alias" },
@@ -545,6 +600,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "nguyen_phuc_chu",
+    slug: "nguyen-phuc-chu",
     name: "Nguyễn Phúc Chu",
     otherNames: [{ name: "Chúa Minh", kind: "alias" }],
     sex: "male",
@@ -555,6 +611,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "nguyen_phuc_tru",
+    slug: "nguyen-phuc-tru",
     name: "Nguyễn Phúc Trú",
     otherNames: [
       { name: "Nguyễn Phúc Thụ", kind: "alias" },
@@ -568,6 +625,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "nguyen_phuc_khoat",
+    slug: "nguyen-phuc-khoat",
     name: "Nguyễn Phúc Khoát",
     otherNames: [{ name: "Võ Vương", kind: "posthumous" }],
     sex: "male",
@@ -579,6 +637,7 @@ const persons: PersonDef[] = [
   },
   {
     key: "nguyen_phuc_thuan",
+    slug: "nguyen-phuc-thuan",
     name: "Nguyễn Phúc Thuần",
     otherNames: [{ name: "Định Vương", kind: "posthumous" }],
     sex: "male",
@@ -594,9 +653,23 @@ const persons: PersonDef[] = [
 // 3. Polities
 // ---------------------------------------------------------------------------------------------
 
-const polities: { key: string; name: string; started: DatePart; ended: DatePart }[] = [
-  { key: "chua_trinh", name: "Chúa Trịnh", started: d(1545), ended: d(1787) },
-  { key: "chua_nguyen", name: "Chúa Nguyễn", started: d(1558), ended: d(1777) },
+type PolityDef = { key: string; slug: string; name: string; started: DatePart; ended: DatePart };
+
+export const polities: PolityDef[] = [
+  {
+    key: "chua_trinh",
+    slug: "chua-trinh",
+    name: "Chúa Trịnh",
+    started: d(1545),
+    ended: d(1787),
+  },
+  {
+    key: "chua_nguyen",
+    slug: "chua-nguyen",
+    name: "Chúa Nguyễn",
+    started: d(1558),
+    ended: d(1777),
+  },
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -1294,13 +1367,45 @@ const relations: RelationDef[] = [
 // Runner
 // ---------------------------------------------------------------------------------------------
 
-async function resolveSlug(slug: string): Promise<string> {
-  const [row] = await db.select({ id: node.id }).from(node).where(eq(node.slug, slug));
-  if (!row) throw new Error(`Không tìm thấy node slug=${slug}`);
-  return row.id;
+async function ensurePerson(slug: string, input: PersonInput): Promise<string> {
+  return (await findNode(slug, "person")) ?? (await createPerson(input, { slug })).id;
+}
+
+async function ensurePolity(slug: string, input: PolityInput): Promise<string> {
+  return (await findNode(slug, "polity")) ?? (await createPolity(input, { slug })).id;
+}
+
+// The two records the rest of the data hangs on. Only what this repo already states about them:
+// no dates, summary or citation.
+async function ensureBaseRecords() {
+  const thanhTong = await ensurePerson("le-thanh-tong", {
+    names: [{ name: "Lê Thánh Tông", kind: "common", isPrimary: true, language: "vi" }],
+    sex: "male",
+    historicity: "historical",
+    summary: null,
+    body: null,
+    attributes: [],
+    birth: null,
+    death: null,
+  });
+  const nhaHauLe = await ensurePolity("nha-hau-le", {
+    names: [{ name: "Nhà Hậu Lê", kind: "common", isPrimary: true, language: "vi" }],
+    polityType: "dynasty",
+    summary: null,
+    body: null,
+    attributes: [],
+    started: null,
+    ended: null,
+  });
+  return { thanhTong, nhaHauLe };
 }
 
 async function main() {
+  // What the client will really connect to, not a second reading of DATABASE_URL.
+  const target = { hosts: [sql.options.host].flat(), database: sql.options.database };
+  console.log(`Database: ${target.database} (host: ${target.hosts.join(", ")})`);
+  assertWritableTarget(target, process.argv.includes("--allow-remote-database"));
+
   const sourceIds = {
     dvsktt: await ensureSource("Đại Việt sử ký toàn thư", "Ngô Sĩ Liên", "chính sử"),
     cuong_muc: await ensureSource(
@@ -1312,10 +1417,11 @@ async function main() {
   };
 
   const ids = new Map<string, string>();
-  ids.set("slug:le-thanh-tong", await resolveSlug("le-thanh-tong"));
-  ids.set("slug:nha-hau-le", await resolveSlug("nha-hau-le"));
+  const base = await ensureBaseRecords();
+  ids.set("slug:le-thanh-tong", base.thanhTong);
+  ids.set("slug:nha-hau-le", base.nhaHauLe);
 
-  console.log(`Tạo ${persons.length} nhân vật...`);
+  console.log(`Kiểm tra và thêm ${persons.length} nhân vật...`);
   for (const p of persons) {
     const input: PersonInput = {
       names: [
@@ -1335,20 +1441,21 @@ async function main() {
       birth: p.birth ?? null,
       death: p.death ?? null,
     };
-    const created = await createPerson(input);
-    ids.set(p.key, created.id);
+    const personId = await ensurePerson(p.slug, input);
+    ids.set(p.key, personId);
+    // Checked on its own: an earlier run may have stopped between the person and the citation.
+    const citation = { subjectId: personId, sourceId: sourceIds[p.source], locator: null };
+    if (await findCitation(citation)) continue;
     await createCitation({
       subjectTable: "person",
-      subjectId: created.id,
-      sourceId: sourceIds[p.source],
-      locator: null,
+      ...citation,
       quote: null,
       confidence: 3,
       stance: "supports",
     });
   }
 
-  console.log(`Tạo ${polities.length} chính thể...`);
+  console.log(`Kiểm tra và thêm ${polities.length} chính thể...`);
   for (const pol of polities) {
     const input: PolityInput = {
       names: [{ name: pol.name, kind: "common", isPrimary: true, language: "vi" }],
@@ -1359,25 +1466,27 @@ async function main() {
       started: pol.started ?? null,
       ended: pol.ended ?? null,
     };
-    const created = await createPolity(input);
-    ids.set(pol.key, created.id);
-    ids.set(`slug:${created.slug}`, created.id);
+    ids.set(pol.key, await ensurePolity(pol.slug, input));
   }
 
-  console.log(`Tạo ${tenures.length} chức vụ...`);
+  console.log(`Kiểm tra và thêm ${tenures.length} chức vụ...`);
   for (const t of tenures) {
     const personId = ids.get(t.personKey);
     const polityId = ids.get(t.polityKey);
     if (!personId) throw new Error(`Thiếu person id cho key=${t.personKey}`);
     if (!polityId) throw new Error(`Thiếu polity id cho key=${t.polityKey}`);
+    const seq = t.seq ?? null;
+    const startEdtf = t.start ? toRow(t.start).edtf : null;
+    if (seq === null && startEdtf === null) {
+      throw new Error(`Chức vụ của ${t.personKey} thiếu cả seq và ngày bắt đầu`);
+    }
+    const key = { personId, polityId, officeType: t.officeType, seq };
+    if (await findTenure({ ...key, startEdtf })) continue;
     await createTenure({
-      personId,
-      polityId,
-      officeType: t.officeType,
+      ...key,
       successionMode: t.successionMode ?? null,
       start: t.start ?? null,
       end: t.end ?? null,
-      seq: t.seq ?? null,
       disputed: false,
       note: null,
       state: "accepted",
@@ -1389,22 +1498,20 @@ async function main() {
     });
   }
 
-  console.log(`Tạo ${relations.length} quan hệ...`);
+  console.log(`Kiểm tra và thêm ${relations.length} quan hệ...`);
   for (const r of relations) {
-    const fromId = r.from.startsWith("slug:") ? ids.get(r.from) : ids.get(r.from);
-    const toId = r.to.startsWith("slug:") ? ids.get(r.to) : ids.get(r.to);
+    const fromId = ids.get(r.from);
+    const toId = ids.get(r.to);
     if (!fromId) throw new Error(`Thiếu id cho relation.from=${r.from}`);
     if (!toId) throw new Error(`Thiếu id cho relation.to=${r.to}`);
+    const key = { type: r.type, fromId, toId, variant: r.variant ?? null };
+    if (await findRelation(key)) continue;
     await createRelationship({
-      type: r.type,
-      fromId,
-      toId,
-      variant: r.variant ?? null,
+      ...key,
       label: null,
       note: r.note ?? null,
       disputed: false,
       disputeNote: null,
-      importance: 3,
       start: null,
       end: null,
     });
@@ -1414,8 +1521,12 @@ async function main() {
   await sql.end();
 }
 
-main().catch(async (err) => {
-  console.error(err);
-  await sql.end();
-  process.exit(1);
-});
+// Only when run directly: the tests import the data above without writing anything.
+const entry = process.argv[1];
+if (entry && import.meta.url === pathToFileURL(entry).href) {
+  main().catch(async (err) => {
+    console.error(err);
+    await sql.end();
+    process.exit(1);
+  });
+}

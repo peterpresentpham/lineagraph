@@ -101,6 +101,7 @@ check(
   !urls.some((u) => /\/(search|graph|relations)(\?|$)/.test(u)),
   "sitemap leaves out the noindex pages",
 );
+check(!urls.some((u) => /\/tree(\/|\?|$)/.test(u)), "sitemap leaves out the family trees");
 for (const path of [
   "/gioi-thieu",
   "/nguon",

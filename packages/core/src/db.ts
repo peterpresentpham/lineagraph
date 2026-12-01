@@ -23,16 +23,27 @@ export const schema = { ...kgSchema, ...historySchema, ...learningSchema, ...aut
 // startup parameter, which a pooled Neon endpoint (host contains "-pooler") rejects; there it is set
 // on the database role instead (see docs/operations.md). DB_STATEMENT_TIMEOUT_MS=0 turns it off.
 const statementTimeoutMs = Number(process.env.DB_STATEMENT_TIMEOUT_MS ?? 8000);
-const pooled = /-pooler\./.test(new URL(url).hostname);
-export const sql = postgres(url, {
-  max: 20,
-  connect_timeout: 10,
-  idle_timeout: 30,
-  max_lifetime: 60 * 30,
-  ...(statementTimeoutMs > 0 && !pooled
-    ? { connection: { statement_timeout: statementTimeoutMs } }
-    : {}),
-});
+
+// Both parsers put the whole URL, password included, in the error they throw, so neither that
+// error nor its `cause` may reach the output.
+function createClient(databaseUrl: string) {
+  try {
+    const pooled = /-pooler\./.test(new URL(databaseUrl).hostname);
+    return postgres(databaseUrl, {
+      max: 20,
+      connect_timeout: 10,
+      idle_timeout: 30,
+      max_lifetime: 60 * 30,
+      ...(statementTimeoutMs > 0 && !pooled
+        ? { connection: { statement_timeout: statementTimeoutMs } }
+        : {}),
+    });
+  } catch {
+    throw new Error("DATABASE_URL is invalid");
+  }
+}
+
+export const sql = createClient(url);
 export const db = drizzle(sql, { schema });
 export type Db = typeof db;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];

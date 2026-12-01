@@ -262,11 +262,12 @@ export async function getPersonForEdit(slugOrId: string) {
   };
 }
 
-export async function createPerson(input: PersonInput) {
+/** `options.slug` is used as is: a taken one is rejected by the database. */
+export async function createPerson(input: PersonInput, options: { slug?: string } = {}) {
   // One statement (node, person, names, attributes, dates) after one slug lookup; each insert
   // selects `from created`, so the rows can reference the node inserted in the same statement.
   const id = randomUUID();
-  const slug = await uniqueSlug(input.names);
+  const slug = options.slug ?? (await uniqueSlug(input.names));
   const dates = (["birth", "death"] as const).flatMap((kind) => {
     const date = dateInsert(input[kind]);
     if (!date.insert) return [];

@@ -37,7 +37,7 @@ export function NodeGraph({ node }: Props) {
       graph: (root, o) =>
         api
           .get<Awaited<ReturnType<EgoApi["graph"]>>>(
-            `/nodes/${encodeURIComponent(root)}/graph?depth=${o.depth}&limit=${o.limit}&disputed=${o.includeDisputed ? 1 : 0}`,
+            `/nodes/${encodeURIComponent(root)}/graph?depth=${o.depth}&limit=${o.limit}&disputed=${o.includeDisputed ? 1 : 0}${o.minImportance ? `&minImportance=${o.minImportance}` : ""}${o.includeTenures === undefined ? "" : `&includeTenures=${o.includeTenures ? 1 : 0}`}`,
           )
           .then(remember),
       expand: (nodeId, known, o) =>
@@ -47,6 +47,7 @@ export function NodeGraph({ node }: Props) {
             known,
             limit: o.limit,
             includeDisputed: o.includeDisputed,
+            includeTenures: o.includeTenures,
           })
           .then(remember),
     };

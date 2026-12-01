@@ -7,10 +7,16 @@ import type { SearchResult } from "@/lib/types";
 
 const MAX_OPTIONS = 8;
 
+type Kind = "person" | "polity";
+// Outside the component: a new array on every render would start a new search each time.
+const ALL_KINDS: Kind[] = ["person", "polity"];
+
 type Props = {
   name: string;
   label: string;
   initial?: { slug: string; name: string };
+  /** What can be picked; people and polities by default. */
+  kinds?: Kind[];
   /** When given, the picker reports the choice instead of acting as a form field. */
   onSelect?: (result: SearchResult) => void;
 };
@@ -19,7 +25,8 @@ type Status = "idle" | "loading" | "error" | "done";
 
 // Type-ahead picker that stores the chosen slug in a hidden input, so it works inside a plain GET
 // form. It is an ARIA combobox: arrow keys move through the options, Enter picks one, Escape closes.
-export function NodePicker({ name, label, initial, onSelect }: Props) {
+export function NodePicker({ name, label, initial, kinds = ALL_KINDS, onSelect }: Props) {
+  const kindList = kinds.join(",");
   const id = useId();
   const listId = `${id}-list`;
   const [chosen, setChosen] = useState(initial ?? null);
@@ -43,7 +50,7 @@ export function NodePicker({ name, label, initial, onSelect }: Props) {
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(
-          `${PUBLIC_API_URL}/search?q=${encodeURIComponent(q)}&kinds=person,polity`,
+          `${PUBLIC_API_URL}/search?q=${encodeURIComponent(q)}&kinds=${kindList}`,
           {
             signal: controller.signal,
           },
@@ -61,7 +68,7 @@ export function NodePicker({ name, label, initial, onSelect }: Props) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q]);
+  }, [q, kindList]);
 
   const shown = results.slice(0, MAX_OPTIONS);
 
@@ -101,19 +108,21 @@ export function NodePicker({ name, label, initial, onSelect }: Props) {
   const expanded = open && (shown.length > 0 || message !== null) && q.trim() !== "";
 
   return (
-    <div className="relative flex-1">
+    <div className="relative min-w-0 flex-1">
       <label htmlFor={`${id}-input`} className="text-muted-foreground mb-1 block text-sm">
         {label}
       </label>
       {chosen ? (
         <div className="bg-card flex h-11 items-center justify-between rounded-xl border px-3.5">
-          <span className="font-medium">{chosen.name}</span>
+          <span className="truncate font-medium" title={chosen.name}>
+            {chosen.name}
+          </span>
           <input type="hidden" name={name} value={chosen.slug} />
           <button
             type="button"
             aria-label={`Bỏ chọn ${chosen.name}`}
             onClick={() => setChosen(null)}
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring grid size-8 place-items-center rounded-md outline-none focus-visible:ring-2"
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring grid size-8 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2"
           >
             <X className="size-4" />
           </button>

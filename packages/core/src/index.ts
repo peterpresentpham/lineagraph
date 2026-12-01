@@ -20,6 +20,7 @@ export { restoreNode } from "./services/node";
 export * from "./services/relationships";
 export * from "./services/relationTypes";
 export * from "./services/graph";
+export * from "./services/family-tree";
 export * from "./services/challenge";
 export * from "./services/discover";
 export * from "./relations/kinship";

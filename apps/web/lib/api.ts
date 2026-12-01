@@ -21,7 +21,9 @@ function remember(path: string, data: unknown) {
   if (lastGood.size > MAX_REMEMBERED) lastGood.delete(lastGood.keys().next().value!);
 }
 
-const fetchJson = cache(async (path: string, fresh: boolean): Promise<unknown> => {
+type Answer = { found: true; data: unknown } | { found: false };
+
+const fetchJson = cache(async (path: string, fresh: boolean): Promise<Answer> => {
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -29,13 +31,13 @@ const fetchJson = cache(async (path: string, fresh: boolean): Promise<unknown> =
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
-    if (lastGood.has(path)) return lastGood.get(path);
+    if (lastGood.has(path)) return { found: true, data: lastGood.get(path) };
     throw err;
   }
   // A missing record is a real answer, not an outage: never replaced by stale data.
-  if (response.status === 404) notFound();
+  if (response.status === 404) return { found: false };
   if (!response.ok) {
-    if (lastGood.has(path)) return lastGood.get(path);
+    if (lastGood.has(path)) return { found: true, data: lastGood.get(path) };
     // Not shown to visitors (the error page does that); this is what shows in the server log.
     const body = (await response.json().catch(() => null)) as {
       code?: string;
@@ -49,13 +51,28 @@ const fetchJson = cache(async (path: string, fresh: boolean): Promise<unknown> =
   }
   const data = await response.json();
   remember(path, data);
-  return data;
+  return { found: true, data };
 });
 
 // Public read-only API; the web app never sends credentials. `fresh` skips the one-minute
-// reuse, for results that depend on what the visitor just typed.
-export function apiGet<T>(path: string, options?: { fresh?: boolean }): Promise<T> {
-  return fetchJson(path, options?.fresh ?? false) as Promise<T>;
+// reuse, for results that depend on what the visitor just typed. A missing record shows the 404 page.
+export async function apiGet<T>(path: string, options?: { fresh?: boolean }): Promise<T> {
+  const answer = await fetchJson(path, options?.fresh ?? false);
+  if (!answer.found) notFound();
+  return answer.data as T;
+}
+
+export type ApiResult<T> =
+  { status: "ok"; data: T } | { status: "not-found" } | { status: "error" };
+
+// Like apiGet, for a page that says itself whether the record is missing or the API failed.
+export async function apiResult<T>(path: string): Promise<ApiResult<T>> {
+  try {
+    const answer = await fetchJson(path, false);
+    return answer.found ? { status: "ok", data: answer.data as T } : { status: "not-found" };
+  } catch {
+    return { status: "error" };
+  }
 }
 
 export async function getLabels(table: string): Promise<Record<string, string>> {

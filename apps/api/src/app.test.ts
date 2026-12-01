@@ -289,6 +289,117 @@ describe.skipIf(!url)("api", () => {
       expect(other.status).toBe(200);
     });
 
+    it("validates and returns includeTenures", async () => {
+      const names = [{ name: `Chucvu${Date.now()}`, kind: "common", isPrimary: true }];
+      const person = await core.createPerson(core.personInput.parse({ names }));
+      const polity = await core.createPolity(
+        core.polityInput.parse({ names, polityType: "state" }),
+      );
+      try {
+        for (const id of [person.id, polity.id]) {
+          const get = (value: string) =>
+            request(app).get(`/nodes/${id}/graph?includeTenures=${value}`);
+          expect((await get("0")).body.includeTenures).toBe(false);
+          expect((await get("1")).body.includeTenures).toBe(true);
+          expect((await get("abc")).status).toBe(400);
+        }
+        const expand = (extra: object) =>
+          request(app)
+            .post("/graph/expand")
+            .send({ nodeId: polity.id, known: [polity.id], ...extra });
+        expect((await expand({ includeTenures: "yes" })).status).toBe(400);
+        expect((await expand({})).body.includeTenures).toBe(false);
+        expect((await expand({ includeTenures: true })).body.includeTenures).toBe(true);
+      } finally {
+        await core.deletePerson(person.id);
+        await core.deletePolity(polity.id);
+      }
+    });
+
+    it("validates the family tree options", async () => {
+      const names = [{ name: `Giapha${Date.now()}`, kind: "common", isPrimary: true }];
+      const person = await core.createPerson(core.personInput.parse({ names }));
+      try {
+        const get = (query: string) => request(app).get(`/nodes/${person.id}/family-tree?${query}`);
+        for (const query of [
+          "up=7",
+          "up=-1",
+          "up=x",
+          "down=7",
+          "limit=9",
+          "limit=201",
+          "disputed=x",
+        ]) {
+          expect((await get(query)).status, query).toBe(400);
+        }
+        const ok = await get("up=0&down=6&limit=200&disputed=0");
+        expect(ok.status).toBe(200);
+        expect(ok.body.people).toMatchObject([{ id: person.id, generation: 0 }]);
+      } finally {
+        await core.deletePerson(person.id);
+      }
+    });
+
+    it("answers 409 for a cycle", async () => {
+      const create = (name: string) =>
+        core.createPerson(
+          core.personInput.parse({ names: [{ name, kind: "common", isPrimary: true }] }),
+        );
+      const a = await create(`Vonglap${Date.now()} A`);
+      const b = await create(`Vonglap${Date.now()} B`);
+      const relations: string[] = [];
+      try {
+        const down = await core.createRelationship(
+          core.relationshipInput.parse({ type: "parent_of", fromId: a.id, toId: b.id }),
+        );
+        relations.push(down.id);
+        // The service refuses b -> a, so close the loop directly in the database.
+        const [back] = await core.sql`
+          insert into kg.relation (type, from_id, to_id, importance, state)
+          values ('parent_of', ${b.id}, ${a.id}, 3, 'approved') returning id`;
+        relations.push(back!.id as string);
+        const res = await request(app).get(`/nodes/${a.id}/family-tree`);
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe("CONFLICT");
+      } finally {
+        for (const id of relations) await core.deleteRelationship(id);
+        for (const { id } of [a, b]) await core.deletePerson(id);
+      }
+    });
+
+    it("never exposes office notes in graph responses", async () => {
+      const names = [{ name: `Ghichu${Date.now()}`, kind: "common", isPrimary: true }];
+      const person = await core.createPerson(core.personInput.parse({ names }));
+      const polity = await core.createPolity(
+        core.polityInput.parse({ names, polityType: "state" }),
+      );
+      const tenure = await core.createTenure(
+        core.tenureInput.parse({
+          personId: person.id,
+          polityId: polity.id,
+          officeType: "emperor",
+          note: "PRIVATE_OFFICE_NOTE",
+        }),
+      );
+      try {
+        const responses = [
+          await request(app).get(`/nodes/${polity.id}/graph?includeTenures=1`),
+          await request(app)
+            .post("/graph/expand")
+            .send({ nodeId: polity.id, known: [polity.id], includeTenures: true }),
+        ];
+        for (const { status, body } of responses) {
+          expect(status).toBe(200);
+          expect(body.edges.map((e: { type: string }) => e.type)).toContain("tenure");
+          expect(JSON.stringify(body)).not.toContain("PRIVATE_OFFICE_NOTE");
+        }
+      } finally {
+        await core.deleteTenure(tenure.id);
+        await core.deletePerson(person.id);
+        await core.deletePolity(polity.id);
+      }
+    });
+
     it("serves the bibliography and timeline index publicly, without editors' notes", async () => {
       const bib = await request(app).get("/bibliography");
       expect(bib.status).toBe(200);
@@ -371,6 +482,7 @@ describe.skipIf(!url)("api", () => {
         `/polities/${polity.slug}/graph`,
         `/events/${event.slug}`,
         `/nodes/${person.slug}/graph`,
+        `/nodes/${person.slug}/family-tree`,
       ]) {
         expect((await request(app).get(path)).status, path).toBe(404);
       }

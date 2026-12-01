@@ -4,8 +4,10 @@ import { Button } from "@lineagraph/ui";
 import { PageHeader } from "@/components/PageHeader";
 import { NodePicker } from "@/components/NodePicker";
 import { RelationList } from "@/components/RelationList";
+import { RelationPath } from "@/components/RelationPath";
 import { Empty, Section } from "@/components/Section";
 import { apiGet } from "@/lib/api";
+import { kinshipNote } from "@/lib/relation-notes";
 import type { RelationResult } from "@/lib/types";
 
 export const metadata: Metadata = {
@@ -53,6 +55,7 @@ export default async function RelationsPage({ searchParams }: Props) {
     }
     return undefined;
   };
+  const missingTerm = result && kinshipNote(result, includeDisputed);
   const [initA, initB] = await Promise.all([pre(a), pre(b)]);
 
   return (
@@ -124,6 +127,12 @@ export default async function RelationsPage({ searchParams }: Props) {
             </div>
           )}
 
+          {missingTerm && (
+            <p className="text-muted-foreground mt-8 rounded-md border p-5 text-sm">
+              {missingTerm}
+            </p>
+          )}
+
           {result.direct.length > 0 && (
             <Section title="Quan hệ trực tiếp">
               <RelationList relations={result.direct} />
@@ -131,6 +140,10 @@ export default async function RelationsPage({ searchParams }: Props) {
           )}
 
           <Section title="Các chuỗi quan hệ">
+            <p className="text-muted-foreground mb-3 text-sm">
+              Trang chỉ hiện tối đa 5 chuỗi và chỉ tìm trong một phạm vi nhất định, nên có thể còn
+              chuỗi khác.
+            </p>
             {result.truncated && (
               <p className="text-muted-foreground mb-3 text-sm">
                 Đồ thị quanh hai đối tượng này rất dày nên kết quả có thể chưa đầy đủ.
@@ -144,29 +157,8 @@ export default async function RelationsPage({ searchParams }: Props) {
             ) : (
               <ol className="flex flex-col gap-4">
                 {result.paths.map((p, i) => (
-                  <li key={i} className="bg-card rounded-md border p-4">
-                    <div className="text-muted-foreground mb-2 text-xs">
-                      Chuỗi {i + 1} · {p.steps.length} bước
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
-                      <Link
-                        href={`/${p.steps[0]!.from.kind}/${p.steps[0]!.from.slug}`}
-                        className="font-semibold"
-                      >
-                        {p.steps[0]!.from.name}
-                      </Link>
-                      {p.steps.map((s, j) => (
-                        <span key={j} className="flex items-center gap-2">
-                          <span className="bg-muted text-muted-foreground rounded-sm px-2 py-0.5 text-xs">
-                            {s.typeLabel}
-                            {s.details.length > 0 ? ` (${s.details.join(", ")})` : ""}
-                          </span>
-                          <Link href={`/${s.to.kind}/${s.to.slug}`} className="font-semibold">
-                            {s.to.name}
-                          </Link>
-                        </span>
-                      ))}
-                    </div>
+                  <li key={i}>
+                    <RelationPath steps={p.steps} index={i} />
                   </li>
                 ))}
               </ol>

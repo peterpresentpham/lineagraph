@@ -36,6 +36,7 @@ Mọi lỗi API trả về đều là JSON cùng một dạng, kể cả đườ
 | 404    | `ROUTE_NOT_FOUND`        | Không có đường dẫn này                                           |
 | 409    | `STILL_REFERENCED`       | Còn dữ liệu khác trỏ tới mục này nên không xoá được              |
 | 409    | `ALREADY_EXISTS`         | Trùng dữ liệu đã có                                              |
+| 409    | `CONFLICT`               | Dữ liệu mâu thuẫn (ví dụ cha mẹ – con lặp vòng trong cây gia phả) |
 | 413    | `PAYLOAD_TOO_LARGE`      | Thân yêu cầu quá 256 KB                                          |
 | 429    | `RATE_LIMITED`           | Quá nhiều yêu cầu (có `retryAfterSeconds`)                       |
 | 503    | `TIMEOUT`                | Truy vấn chạy quá thời gian cho phép                             |

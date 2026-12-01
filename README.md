@@ -39,6 +39,7 @@ cp .env.example .env     # điền DATABASE_URL, JWT_SECRET (≥ 32 ký tự), A
 
 pnpm db:migrate          # tạo schema và bảng
 pnpm db:seed             # nạp danh mục (loại quan hệ, chức vụ, loại sự kiện...)
+pnpm db:sample           # (tuỳ chọn) nạp dữ liệu mẫu, chỉ dùng cho database phát triển
 pnpm db:create-admin     # tạo tài khoản admin từ ADMIN_EMAIL / ADMIN_PASSWORD
 
 pnpm dev:api      # http://localhost:4200
@@ -47,6 +48,10 @@ pnpm dev:admin    # http://localhost:4100  (đăng nhập bằng tài khoản v�
 ```
 
 Không có tài khoản admin mặc định: bạn tự đặt mật khẩu khi chạy `db:create-admin`, và lệnh này từ chối mật khẩu ngắn.
+
+`pnpm db:sample` chạy lại được: lệnh chỉ thêm bản ghi còn thiếu, không sửa bản ghi đã có, và dừng nếu slug cần dùng thuộc
+về bản ghi đã xoá hoặc sai loại. Lệnh in host và tên database trước khi ghi, và chỉ ghi vào `localhost` hoặc `127.0.0.1`.
+Tham số `--allow-remote-database` bỏ qua bước chặn này: **đừng dùng với database thật**, vì đây chỉ là dữ liệu mẫu.
 
 Khi sửa schema trong `packages/core/src/schema/`: `pnpm db:generate` rồi `pnpm db:migrate`.
 

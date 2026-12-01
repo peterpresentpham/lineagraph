@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   expandEgoGraph,
   getEgoGraph,
+  getFamilyTree,
   getLineage,
   getPerson,
   getPolity,
@@ -11,7 +12,16 @@ import {
   ServiceError,
 } from "@lineagraph/core";
 import { z } from "zod";
-import { flagQuery, handle, intQuery, param, strQuery, offsetQuery } from "../http.js";
+import {
+  boolQuery,
+  flagQuery,
+  handle,
+  intQuery,
+  param,
+  rangeQuery,
+  strQuery,
+  offsetQuery,
+} from "../http.js";
 
 // Public read routes for the web app — no login.
 export const graphRouter = Router();
@@ -91,6 +101,23 @@ graphRouter.get(
         types: csv(req.query.types),
         includeDisputed: req.query.disputed !== "0",
         minImportance: intQuery(req.query.minImportance, "minImportance"),
+        includeTenures: boolQuery(req.query.includeTenures, "includeTenures"),
+      }),
+    );
+  }),
+);
+
+// The family of one person, one row per generation. `hasMoreRelatives` marks people with relatives
+// that are not shown; `truncated` only says that `limit` cut the tree.
+graphRouter.get(
+  "/nodes/:slug/family-tree",
+  handle(async (req, res) => {
+    res.json(
+      await getFamilyTree(param(req, "slug"), {
+        up: rangeQuery(req.query.up, "up", 0, 6),
+        down: rangeQuery(req.query.down, "down", 0, 6),
+        limit: rangeQuery(req.query.limit, "limit", 10, 200),
+        includeDisputed: boolQuery(req.query.disputed, "disputed"),
       }),
     );
   }),
@@ -108,6 +135,7 @@ graphRouter.post(
         types: z.array(z.string().max(50)).max(20).optional(),
         includeDisputed: z.boolean().optional(),
         minImportance: z.number().int().min(1).max(5).optional(),
+        includeTenures: z.boolean().optional(),
       })
       .parse(req.body);
     res.json(await expandEgoGraph(body.nodeId, body.known, body));

@@ -79,8 +79,13 @@ export function RelationForm({ open, onOpenChange, editingId, fixedFrom, preset,
   const [form, setForm] = useState<Form>(emptyForm(fixedFrom?.id ?? null));
   const [names, setNames] = useState<{ from?: string; to?: string }>({ from: fixedFrom?.name });
   const [fromKind, setFromKind] = useState<NodeKind | null>(fixedFrom?.kind ?? null);
+  // Not part of the form: only used to tell whether the second end fits a newly chosen type.
+  const [toKind, setToKind] = useState<NodeKind | null>(null);
   // Serialized form as loaded for an edit; null when creating.
   const [baseline, setBaseline] = useState<string | null>(null);
+  // The pickers read their name only when they mount, which is before an edit has loaded. Part of
+  // their keys, so that they mount again with the loaded names.
+  const [loadCount, setLoadCount] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -92,6 +97,7 @@ export function RelationForm({ open, onOpenChange, editingId, fixedFrom, preset,
       });
       setNames({ from: preset?.from.name ?? fixedFrom?.name, to: preset?.to.name });
       setFromKind(preset?.from.kind ?? fixedFrom?.kind ?? null);
+      setToKind(preset?.to.kind ?? null);
       return;
     }
     api
@@ -115,6 +121,8 @@ export function RelationForm({ open, onOpenChange, editingId, fixedFrom, preset,
         setBaseline(JSON.stringify(loaded));
         setNames({ from: r.from.name, to: r.to.name });
         setFromKind(r.from.kind);
+        setToKind(r.to.kind);
+        setLoadCount((n) => n + 1);
       })
       .catch((e) => toast.error(errorMessage(e)));
   }, [
@@ -126,6 +134,7 @@ export function RelationForm({ open, onOpenChange, editingId, fixedFrom, preset,
     preset?.from.name,
     preset?.from.kind,
     preset?.to.name,
+    preset?.to.kind,
     fixedFrom?.name,
     fixedFrom?.kind,
   ]);
@@ -184,7 +193,7 @@ export function RelationForm({ open, onOpenChange, editingId, fixedFrom, preset,
           </div>
         ) : (
           <EntityPicker
-            key={`from-${editingId ?? "new"}-${open}`}
+            key={`from-${editingId ?? "new"}-${open}-${loadCount}`}
             kinds={["person", "polity"]}
             value={form.fromId}
             selectedName={names.from}
@@ -201,11 +210,24 @@ export function RelationForm({ open, onOpenChange, editingId, fixedFrom, preset,
           value={form.type || UNSET_TYPE}
           onValueChange={(v) => {
             const type = v === UNSET_TYPE ? "" : v;
+            const next = types?.find((t) => t.code === type);
             // A new relationship starts from its type's default importance (still editable).
             const importance = !editingId
-              ? (types?.find((t) => t.code === type)?.defaultImportance ?? form.importance)
+              ? (next?.defaultImportance ?? form.importance)
               : form.importance;
-            setForm({ ...form, type, toId: null, variant: "", importance });
+            // The second end stays unless the new type cannot point at that kind of node.
+            const keepTo = !type || (toKind !== null && next?.objectKinds.includes(toKind));
+            setForm({
+              ...form,
+              type,
+              toId: keepTo ? form.toId : null,
+              variant: "",
+              importance,
+            });
+            if (!keepTo) {
+              setNames({ ...names, to: undefined });
+              setToKind(null);
+            }
           }}
         >
           <SelectTrigger className="w-full">
@@ -224,13 +246,14 @@ export function RelationForm({ open, onOpenChange, editingId, fixedFrom, preset,
       {form.type && (
         <Field label="Đối tượng thứ hai">
           <EntityPicker
-            key={`to-${form.type}-${editingId ?? "new"}-${open}`}
+            key={`to-${form.type}-${editingId ?? "new"}-${open}-${loadCount}`}
             kinds={selected?.objectKinds ?? ["person", "polity"]}
             value={form.toId}
             selectedName={names.to}
             onChange={(id, ref) => {
               setForm({ ...form, toId: id });
               setNames({ ...names, to: ref?.name });
+              setToKind(ref?.kind ?? null);
             }}
           />
         </Field>
