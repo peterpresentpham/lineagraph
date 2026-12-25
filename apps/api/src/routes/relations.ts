@@ -19,7 +19,7 @@ import { handle, intQuery, param, textQuery } from "../http.js";
 import { requireAdmin } from "../middleware/auth.js";
 
 // Relationships between people and polities.
-// - GET /relations?a=&b=         public "how are these two related" search (design doc 7.7)
+// - GET /relations?a=&b=         public "how are these two related" search (docs/design.md, section 4)
 // - /relation-types              the vocabulary (public read, admin write)
 // - /relationships               the stored facts (admin only)
 export const relationsRouter = Router();

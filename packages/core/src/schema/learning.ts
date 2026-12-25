@@ -1,7 +1,7 @@
 import { pgSchema, text, uuid, integer, real, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { node } from "./kg";
 
-// Learning layer: only references kg.node.id, never touches domain tables (design doc section 5.1).
+// Learning layer: only references kg.node.id, never touches domain tables.
 export const learning = pgSchema("learning");
 
 export const card = learning.table("card", {

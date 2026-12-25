@@ -15,8 +15,8 @@ import {
 import { sql } from "drizzle-orm";
 import { node, fuzzyDate, language } from "./kg";
 
-// History domain layer: person, polity, tenure, place and event. Kinship rulesets are not
-// modelled yet — see design doc section 14.1.
+// History domain layer: person, polity, tenure, place and event. Kinship terms are code,
+// not data: see relations/kinship.ts.
 export const history = pgSchema("history");
 
 export const polityType = history.table("polity_type", {
@@ -145,7 +145,7 @@ export const tenureEra = history.table("tenure_era", {
 });
 
 // Succession between two tenures, even across polities — a join table instead of a
-// predecessor_tenure_id column, so it can hold splits/parallel polities (design doc section 5.11).
+// predecessor_tenure_id column, so it can hold splits/parallel polities.
 export const tenureSuccession = history.table(
   "tenure_succession",
   {

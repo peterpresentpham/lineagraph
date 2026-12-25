@@ -43,6 +43,12 @@
   --warning: light-dark(oklch(0.48 0.11 70), oklch(0.82 0.15 85));
   --info: light-dark(var(--color-indigo-600), var(--color-indigo-300));
 
+  /* Lacquer: the deep red field of the public site (hero, footer), after "son son thep vang". */
+  --lacquer: light-dark(oklch(0.36 0.125 27), oklch(0.25 0.08 27));
+  --lacquer-foreground: light-dark(oklch(0.97 0.02 85), oklch(0.95 0.02 85));
+  --lacquer-muted: light-dark(oklch(0.86 0.045 70), oklch(0.8 0.04 70));
+  --lacquer-accent: light-dark(var(--color-gold-300), var(--color-gold-300));
+
   /* Brand gradient, used for the logo, hero accents and gradient text. */
   --brand-from: light-dark(var(--color-brand-600), var(--color-brand-400));
   --brand-to: light-dark(var(--color-gold-500), var(--color-gold-300));
@@ -79,4 +85,8 @@
   --color-warning: var(--warning);
   --color-info: var(--info);
   --color-highlight: var(--highlight);
+  --color-lacquer: var(--lacquer);
+  --color-lacquer-foreground: var(--lacquer-foreground);
+  --color-lacquer-muted: var(--lacquer-muted);
+  --color-lacquer-accent: var(--lacquer-accent);
 }

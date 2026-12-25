@@ -99,6 +99,9 @@ const pairs = [
   ["success", "background", 4.5, "success text"],
   ["warning", "background", 4.5, "warning text"],
   ["info", "background", 4.5, "info text"],
+  ["lacquer-foreground", "lacquer", 4.5, "text on lacquer"],
+  ["lacquer-muted", "lacquer", 4.5, "secondary text on lacquer"],
+  ["lacquer-accent", "lacquer", 4.5, "links on lacquer"],
   ["highlight", "background", 3, "decorative highlight (large text)"],
   ["ring", "background", 3, "focus ring"],
 ];

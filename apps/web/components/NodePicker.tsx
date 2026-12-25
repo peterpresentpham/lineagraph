@@ -113,7 +113,7 @@ export function NodePicker({ name, label, initial, kinds = ALL_KINDS, onSelect }
         {label}
       </label>
       {chosen ? (
-        <div className="bg-card flex h-11 items-center justify-between rounded-xl border px-3.5">
+        <div className="bg-card flex h-11 items-center justify-between rounded-lg border px-3.5">
           <span className="truncate font-medium" title={chosen.name}>
             {chosen.name}
           </span>
@@ -146,7 +146,7 @@ export function NodePicker({ name, label, initial, kinds = ALL_KINDS, onSelect }
             onBlur={() => setOpen(false)}
             onKeyDown={onKeyDown}
             placeholder="Gõ tên để tìm..."
-            className="border-input bg-background focus:border-ring focus:ring-ring/25 h-11 w-full rounded-xl border px-3.5 outline-none transition focus:ring-4"
+            className="border-input bg-background focus:border-ring focus:ring-ring/25 h-11 w-full rounded-lg border px-3.5 text-base outline-none transition focus:ring-4"
           />
           {expanded && (
             // Pressing an option must not blur the input first, or the list would close under the
@@ -156,7 +156,7 @@ export function NodePicker({ name, label, initial, kinds = ALL_KINDS, onSelect }
               role="listbox"
               aria-label={label}
               onMouseDown={(e) => e.preventDefault()}
-              className="bg-popover absolute z-30 mt-1.5 w-full overflow-hidden rounded-xl border shadow-lg"
+              className="bg-popover absolute z-30 mt-1.5 w-full overflow-hidden rounded-lg border shadow-lg"
             >
               {shown.map((r, i) => (
                 <li

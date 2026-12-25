@@ -12,6 +12,7 @@
     "db:migrate": "pnpm --filter @lineagraph/core db:migrate",
     "db:seed": "pnpm --filter @lineagraph/core db:seed",
     "db:sample": "pnpm --filter @lineagraph/core db:sample",
+    "db:events": "pnpm --filter @lineagraph/core db:events",
     "db:describe-polities": "pnpm --filter @lineagraph/core db:describe-polities",
     "db:create-admin": "pnpm --filter @lineagraph/core db:create-admin",
     "build": "pnpm -r build",

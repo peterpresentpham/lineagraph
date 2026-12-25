@@ -33,10 +33,10 @@ export function EntityEgoGraph({ slug, height = 420 }: Props) {
       <button
         type="button"
         onClick={() => setShow(true)}
-        className="text-muted-foreground hover:border-primary hover:text-foreground bg-dots flex h-32 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed transition-colors print:hidden"
+        className="text-muted-foreground hover:border-primary hover:text-foreground bg-card flex h-14 w-full items-center justify-center gap-2.5 rounded-lg border font-medium transition-colors print:hidden"
       >
         <Network className="size-5" />
-        Xem sơ đồ quan hệ
+        Mở sơ đồ quan hệ ngay tại đây
       </button>
     );
   }

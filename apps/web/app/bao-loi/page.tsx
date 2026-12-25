@@ -32,7 +32,6 @@ export default async function ReportPage({ searchParams }: Props) {
   return (
     <>
       <PageHeader
-        eyebrow="Góp phần làm dữ liệu đúng hơn"
         title="Báo lỗi và góp ý"
         description="Sử Phả được biên soạn thủ công và chắc chắn còn sai sót. Mọi đính chính đều có giá trị."
       />

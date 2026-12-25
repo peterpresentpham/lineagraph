@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import Form from "next/form";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@lineagraph/ui";
+import { AutoSubmitSelect } from "@/components/AutoSubmitSelect";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
 import { PersonCard } from "@/components/PersonCard";
 import { Empty } from "@/components/Section";
 import { apiGet } from "@/lib/api";
+import { order } from "@/lib/motion";
 import { listMetadata } from "@/lib/seo";
 import type { PersonSummary } from "@/lib/types";
 
@@ -69,7 +73,6 @@ export default async function PersonsPage({ searchParams }: Props) {
   return (
     <>
       <PageHeader
-        eyebrow="Tra cứu"
         title="Nhân vật"
         description={
           q
@@ -77,55 +80,55 @@ export default async function PersonsPage({ searchParams }: Props) {
             : `${total} nhân vật${sex ? ` (${SEXES[sex].toLowerCase()})` : ""}, ${SORTS[sort].toLowerCase()}.`
         }
       />
-      <form action="/persons" className="mt-6 flex flex-wrap items-end gap-3">
-        <label className="min-w-56 flex-1">
-          <span className="sr-only">Lọc theo tên</span>
+      {/* Keyed by the filters: a client navigation must not leave old values in the fields. */}
+      <Form
+        key={`${q}|${sex}|${sort}`}
+        action="/persons"
+        className="mt-6 flex flex-wrap items-end gap-3"
+      >
+        <label className="text-muted-foreground flex w-full flex-col gap-1 text-sm sm:w-auto sm:min-w-56 sm:max-w-md sm:flex-1">
+          Tên
           <input
             name="q"
             type="search"
             defaultValue={q}
-            placeholder="Lọc theo tên, không cần gõ dấu..."
-            className="border-input bg-card focus:border-ring focus:ring-ring/25 h-11 w-full rounded-xl border px-4 text-[15px] outline-none transition focus:ring-4"
+            placeholder="Không cần gõ dấu"
+            className="border-input bg-card text-foreground focus:border-ring focus:ring-ring/25 h-11 w-full rounded-lg border px-3.5 text-base outline-none transition focus:ring-4"
           />
         </label>
-        <label className="text-muted-foreground text-sm">
-          <span className="mb-1 block">Giới tính</span>
-          <select
-            name="sex"
-            defaultValue={sex ?? ""}
-            className="border-input bg-card h-11 rounded-xl border px-3 text-[15px]"
-          >
-            <option value="">Tất cả</option>
-            {Object.entries(SEXES).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-muted-foreground text-sm">
-          <span className="mb-1 block">Sắp xếp</span>
-          <select
-            name="sort"
-            defaultValue={sort}
-            className="border-input bg-card h-11 rounded-xl border px-3 text-[15px]"
-          >
-            {Object.entries(SORTS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button type="submit">Lọc</Button>
-      </form>
+        <AutoSubmitSelect
+          name="sex"
+          label="Giới tính"
+          defaultValue={sex ?? ""}
+          options={[
+            { value: "", label: "Tất cả" },
+            ...Object.entries(SEXES).map(([value, label]) => ({ value, label })),
+          ]}
+        />
+        <AutoSubmitSelect
+          name="sort"
+          label="Sắp xếp"
+          defaultValue={sort}
+          options={Object.entries(SORTS).map(([value, label]) => ({ value, label }))}
+        />
+        <Button type="submit" className="h-11">
+          Lọc
+        </Button>
+        {(q || sex) && (
+          <Link href="/persons" className="inline-flex h-11 items-center px-2 font-medium">
+            Xoá bộ lọc
+          </Link>
+        )}
+      </Form>
       <div className="mt-8">
         {items.length === 0 ? (
           <Empty>{q || sex ? "Không có nhân vật nào khớp." : "Dữ liệu đang được biên soạn."}</Empty>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {items.map((p) => (
-              <PersonCard key={p.id} person={p} />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {items.map((p, i) => (
+              <div key={p.id} className="grid" data-reveal style={order(i % 4)}>
+                <PersonCard person={p} />
+              </div>
             ))}
           </div>
         )}

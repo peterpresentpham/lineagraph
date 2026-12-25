@@ -13,11 +13,7 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <>
-      <PageHeader
-        eyebrow="Chính sách"
-        title="Quyền riêng tư"
-        description="Cập nhật lần cuối: 6 tháng 10 năm 2026."
-      />
+      <PageHeader title="Quyền riêng tư" description="Cập nhật lần cuối: 6 tháng 10 năm 2026." />
       <Prose>
         <h2>Tóm tắt</h2>
         <p>

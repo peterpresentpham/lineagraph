@@ -32,7 +32,7 @@ export function CiteButton({ title, url }: Props) {
     <button
       type="button"
       onClick={copy}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm underline"
+      className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1.5 text-sm underline"
     >
       {copied ? <Check className="size-4" aria-hidden /> : <Quote className="size-4" aria-hidden />}
       <span aria-live="polite">{copied ? "Đã chép trích dẫn" : "Chép trích dẫn"}</span>

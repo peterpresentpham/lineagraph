@@ -1,5 +1,6 @@
 // Seeds the registry (lookup) tables the foreign keys depend on: `pnpm db:seed`.
-// Safe to re-run: existing rows are left untouched.
+// Can be re-run: missing rows are added and nothing is deleted, but the labels and relation type
+// settings of the codes below are put back to these values, undoing admin edits to them.
 import { sql as dsql } from "drizzle-orm";
 import { db, sql } from "../db";
 import * as kg from "../schema/kg";

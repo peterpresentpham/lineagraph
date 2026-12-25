@@ -65,11 +65,15 @@ export const toRoman = (n: number) => {
   return out;
 };
 
-/** Century 15 -> "Thế kỷ XV"; century -5 -> "Thế kỷ V TCN". */
 /** Century of a year with no year 0: years 1-100 are century 1, years -100..-1 are century -1. */
 export const centuryOf = (year: number) =>
   year > 0 ? Math.ceil(year / 100) : -Math.ceil(Math.abs(year) / 100);
 
+/** Last year of a century: 15 -> 1500, -8 -> -701. */
+export const centuryEnd = (century: number) =>
+  century > 0 ? century * 100 : (century + 1) * 100 - 1;
+
+/** Century 15 -> "Thế kỷ XV"; century -5 -> "Thế kỷ V TCN". */
 export const centuryLabel = (century: number) =>
   century > 0 ? `Thế kỷ ${toRoman(century)}` : `Thế kỷ ${toRoman(-century)} TCN`;
 
@@ -78,3 +82,27 @@ export const searchKindLabels: Record<string, string> = {
   polity: "Chính thể",
   event: "Sự kiện",
 };
+
+const yearOf = (d: DateValue) =>
+  `${d.approximate ? "kh. " : ""}${d.year < 0 ? `${-d.year} TCN` : d.year}`;
+
+/** "1607 – 1662": years only, for charts and lists where full dates are too long. */
+export const yearSpan = (start: DateValue | null, end: DateValue | null) => {
+  if (!start && !end) return "";
+  // "kh. 770 – 221 TCN": the era is said once when both years share it.
+  const from = start ? yearOf(start) : "?";
+  const bothBce = start && end && start.year < 0 && end.year < 0;
+  return `${bothBce ? from.replace(" TCN", "") : from} – ${end ? yearOf(end) : "?"}`;
+};
+
+/** Age reached, or null when a year is missing. "khoảng" unless both full dates are known. */
+export function ageAtDeath(birth: DateValue | null, death: DateValue | null): string | null {
+  if (!birth || !death) return null;
+  // There is no year 0, so a life across the era boundary is one year shorter than it looks.
+  const years = death.year - birth.year - (birth.year < 0 && death.year > 0 ? 1 : 0);
+  if (years < 0) return null;
+  const exact = [birth, death].every((d) => d.month && d.day && !d.approximate);
+  if (!exact) return `khoảng ${years} tuổi`;
+  const hadBirthday = death.month! * 100 + death.day! >= birth.month! * 100 + birth.day!;
+  return `${hadBirthday ? years : years - 1} tuổi`;
+}

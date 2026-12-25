@@ -26,7 +26,6 @@ export default async function ChallengePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Trò chơi mỗi ngày"
         title="Thử thách nối hai người"
         description="Bắt đầu từ một nhân vật và đi qua cha mẹ, con cái, vợ chồng, người kế vị cho tới khi gặp người còn lại. Càng ít bước càng tốt."
       />

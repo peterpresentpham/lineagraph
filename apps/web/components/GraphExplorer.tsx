@@ -58,17 +58,13 @@ export function GraphExplorer({ initial, initialStatus }: Props) {
         />
       </div>
       <div className="mt-6">
-        {node ? (
+        {node && (
           <EgoGraph
             root={node.slug}
             api={egoApi}
             renderLink={renderNodeLink}
             onRootChange={onRecenter}
           />
-        ) : (
-          <p className="text-muted-foreground bg-dots rounded-2xl border border-dashed p-10 text-center">
-            Chọn một nhân vật hoặc chính thể để xem sơ đồ những người liên quan.
-          </p>
         )}
       </div>
     </>

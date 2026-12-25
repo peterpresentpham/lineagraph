@@ -1,34 +1,26 @@
 import type { ReactNode } from "react";
-import { cn } from "@lineagraph/ui";
 
 type SectionProps = {
   title: string;
-  /** Small uppercase label above the title (home page sections). */
-  eyebrow?: string;
+  /** Anchor for the table of contents. */
+  id?: string;
   /** One line under the title. */
   description?: string;
-  /** Larger heading, for the main sections of a page. */
+  /** Larger heading, for the main sections of the home page. */
   large?: boolean;
   action?: ReactNode;
   children: ReactNode;
 };
 
-export function Section({ title, eyebrow, description, large, action, children }: SectionProps) {
+export function Section({ title, id, description, large, action, children }: SectionProps) {
   return (
-    <section className={large ? "mt-20" : "mt-section"}>
-      <div className="mb-5 flex items-end justify-between gap-4">
+    <section id={id} className="scroll-mt-22">
+      <div data-reveal className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
-          {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
-          <h2
-            className={cn(
-              "flex items-center gap-2.5",
-              large && "text-headline text-[length:var(--text-headline)] leading-tight",
-            )}
-          >
-            {!large && <span className="bg-brand-gradient h-5 w-1 rounded-full" aria-hidden />}
+          <h2 className={large ? "text-[length:var(--text-headline)] leading-tight" : "text-2xl"}>
             {title}
           </h2>
-          {description && <p className="text-muted-foreground mt-2 max-w-xl">{description}</p>}
+          {description && <p className="text-muted-foreground mt-1.5 max-w-2xl">{description}</p>}
         </div>
         {action}
       </div>
@@ -41,8 +33,8 @@ type EmptyProps = { children: ReactNode };
 
 export function Empty({ children }: EmptyProps) {
   return (
-    <p className="bg-dots text-muted-foreground rounded-2xl border border-dashed p-8 text-center">
+    <div className="text-muted-foreground rounded-lg border border-dashed px-6 py-10 text-center">
       {children}
-    </p>
+    </div>
   );
 }

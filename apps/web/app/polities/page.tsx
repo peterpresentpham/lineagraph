@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { FilterChips } from "@/components/FilterChips";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
-import { PolityCard } from "@/components/PolityCard";
+import { PolityChart } from "@/components/PolityChart";
 import { Empty } from "@/components/Section";
 import { apiGet, getLabels } from "@/lib/api";
 import { listMetadata } from "@/lib/seo";
@@ -42,39 +43,25 @@ export default async function PolitiesPage({ searchParams }: Props) {
   return (
     <>
       <PageHeader
-        eyebrow="Triều đại & chính quyền"
         title="Chính thể"
-        description={`${total} chính thể, theo thứ tự thời gian.`}
+        description={`${total} chính thể, vẽ trên cùng một trục năm.`}
       />
-      <nav aria-label="Lọc theo loại" className="mt-6 flex flex-wrap gap-2">
-        {[["", "Tất cả"], ...Object.entries(typeLabels)].map(([code, label]) => (
-          <Link
-            key={code || "all"}
-            href={hrefFor(1, code)}
-            aria-current={code === type ? "true" : undefined}
-            className={
-              code === type
-                ? "border-primary bg-accent text-foreground inline-flex min-h-8 items-center rounded-full border px-3.5 text-sm"
-                : "bg-card text-muted-foreground hover:text-foreground inline-flex min-h-8 items-center rounded-full border px-3.5 text-sm"
-            }
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <FilterChips
+        label="Lọc theo loại"
+        items={[["", "Tất cả"], ...Object.entries(typeLabels)].map(([code, label]) => ({
+          key: code || "all",
+          label: label!,
+          href: hrefFor(1, code),
+          active: code === type,
+        }))}
+      />
       <div className="mt-8">
         {items.length === 0 ? (
-          <Empty>Chưa có dữ liệu.</Empty>
+          <Empty>
+            Chưa có chính thể nào thuộc loại này. <Link href="/polities">Xem tất cả</Link>
+          </Empty>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((p) => (
-              <PolityCard
-                key={p.id}
-                polity={p}
-                typeLabel={typeLabels[p.polityType] ?? p.polityType}
-              />
-            ))}
-          </div>
+          <PolityChart polities={items} typeLabels={typeLabels} />
         )}
       </div>
       <Pagination page={page} pages={pages} hrefFor={hrefFor} />

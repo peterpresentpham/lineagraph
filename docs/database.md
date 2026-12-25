@@ -1,25 +1,17 @@
-# Sơ đồ quan hệ của cơ sở dữ liệu
+# Cơ sở dữ liệu
 
-> Địa điểm: bảng `history.place` (phân cấp qua `parent_id`, toạ độ tuỳ chọn); nhân vật trỏ tới nó bằng `birth_place_id` và `death_place_id`. Sự kiện là một `kg.node` loại `event` kèm bảng `history.event` và `history.event_participant` (xem mục 2.1).
+Nguồn đúng nhất là schema Drizzle trong `packages/core/src/schema/`. File này là bản vẽ để đọc nhanh; đổi schema thì sửa cả đây.
 
-`auth.admin.token_version` tăng lên khi đăng xuất hoặc đổi mật khẩu; token chứa phiên bản lúc cấp và chỉ hợp lệ khi bằng giá trị hiện tại. `kg.source.license` ghi giấy phép sử dụng của nguồn và hiện công khai cùng trích dẫn.
+| Schema     | Nội dung                                                                               |
+| ---------- | -------------------------------------------------------------------------------------- |
+| `kg`       | Phần dùng chung: nút, tên, ngày, quan hệ, nguồn, trích dẫn, danh mục, nhật ký thay đổi |
+| `history`  | Phần lịch sử: nhân vật, chính thể, chức vụ, địa điểm, sự kiện                          |
+| `learning` | Thẻ ôn, nhật ký ôn, tiến độ (chưa có code dùng)                                        |
+| `auth`     | Tài khoản admin                                                                        |
 
-Nguồn sự thật là các file schema Drizzle trong `packages/core/src/schema/` (`kg.ts`, `history.ts`, `learning.ts`, `auth.ts`). File này chỉ là bản vẽ để đọc nhanh; khi đổi schema, hãy cập nhật lại cho khớp.
+Đổi schema: sửa file schema, `pnpm db:generate`, `pnpm db:migrate`. Quy tắc migration an toàn ở [`operations.md`](operations.md#4-đổi-schema-an-toàn).
 
-Postgres chia làm bốn schema:
-
-| Schema     | Vai trò                                                                                                          |
-| ---------- | ---------------------------------------------------------------------------------------------------------------- |
-| `kg`       | Lớp nền dùng chung: nút (nhân vật, chính thể), tên, ngày mờ, nguồn, trích dẫn, **quan hệ**, thuộc tính, danh mục |
-| `history`  | Lớp miền lịch sử: hồ sơ nhân vật, hồ sơ chính thể, chức vụ (nhiệm kỳ)                                            |
-| `learning` | Lớp học: thẻ ôn tập, nhật ký, tiến độ. Chỉ tham chiếu `kg.node`                                                  |
-| `auth`     | Tài khoản admin                                                                                                  |
-
-Ghi chú đọc sơ đồ: `||--o{` là một-nhiều; `}o--o|` là nhiều-một tuỳ chọn. Mermaid hiển thị được trên GitHub và trong nhiều trình xem Markdown.
-
-## 1. Lõi: nút và quan hệ
-
-Đây là phần quan trọng nhất. Mọi nhân vật và chính thể đều là một `kg.node`; mọi quan hệ giữa chúng (cha mẹ–con, vợ chồng, thầy trò, đồng minh, kế vị, sáng lập…) là một dòng `kg.relation`.
+## 1. Nút và quan hệ
 
 ```mermaid
 erDiagram
@@ -27,318 +19,227 @@ erDiagram
     NODE ||--o{ NAME : "có tên"
     NODE ||--o{ ATTRIBUTE : "thông tin khác"
     ATTRIBUTE_TYPE ||--o{ ATTRIBUTE : "type"
-    NODE ||--o{ EXTERNAL_ID : "id ngoài (Wikidata...)"
-    NODE ||--o{ NODE_COLLECTION : ""
-    COLLECTION ||--o{ NODE_COLLECTION : ""
-
     RELATION_TYPE ||--o{ RELATION : "type"
-    NODE ||--o{ RELATION : "from_id"
-    NODE ||--o{ RELATION : "to_id"
-    FUZZY_DATE |o--o{ RELATION : "start_id / end_id"
-    RELATION_TYPE |o--o| RELATION_TYPE : "inverse_code"
+    NODE ||--o{ RELATION : "from_id, to_id"
+    FUZZY_DATE |o--o{ RELATION : "start_id, end_id"
 
     NODE {
         uuid id PK
-        text kind FK "person | polity"
+        text kind FK "person, polity, event"
         text slug UK
-        text body "tiểu sử / lịch sử dài"
-        text review_state
-        uuid merged_into
+        text body "tiểu sử, lịch sử, diễn biến"
         timestamptz deleted_at "xoá mềm"
     }
     NAME {
-        uuid id PK
         uuid node_id FK
         text name
-        text name_normalized "bỏ dấu để tìm kiếm"
-        text kind FK "birth, temple, style..."
-        bool is_primary
+        text name_normalized "bỏ dấu, để tìm kiếm"
+        text kind FK "húy, tự, miếu hiệu..."
+        boolean is_primary
+    }
+    ATTRIBUTE {
+        uuid node_id FK
+        text type FK "quê quán, kinh đô..."
+        text value
     }
     RELATION {
-        uuid id PK
         text type FK
         uuid from_id FK
         uuid to_id FK
-        text variant "ruột / nuôi / kế / hôn nhân..."
-        text label "Hoàng hậu, Quân sư..."
+        text variant "biological, adoptive, step..."
+        text label "ví dụ: Hoàng hậu"
         text note
-        bool disputed "còn tranh cãi"
-        text dispute_note "tranh cãi về điều gì"
-        int confidence "1 đến 5, null là chưa đánh giá"
-        int importance "1 đến 5, quyết định hiện sớm hay muộn trên sơ đồ"
-        uuid start_id FK
-        uuid end_id FK
-        text state
+        boolean disputed
+        text dispute_note
+        smallint confidence "1 đến 5, null là chưa đánh giá"
+        smallint importance "1 đến 5"
     }
     RELATION_TYPE {
         text code PK
-        text category "family, politics, personal, other"
-        text inverse_code "chiều ngược"
-        bool is_symmetric "hai chiều như nhau"
-        bool is_primary "chiều chính được lưu"
-        bool is_acyclic "cấm vòng lặp"
+        text category "family, politics, personal"
+        text inverse_code "loại của chiều ngược"
+        boolean is_primary "chiều được lưu"
+        boolean is_symmetric "hai chiều như nhau"
+        boolean is_acyclic "cấm vòng lặp"
         text_array subject_kinds
         text_array object_kinds
-    }
-    ATTRIBUTE {
-        uuid id PK
-        uuid node_id FK
-        text type FK
-        text value
-        int sort_order
-    }
-    ATTRIBUTE_TYPE {
-        text code PK
-    }
-    EXTERNAL_ID {
-        uuid node_id FK
-        text system PK
-        text value PK
-    }
-    COLLECTION {
-        uuid id PK
-        text slug UK
-        uuid parent_id "chưa có FK"
-        text kind
+        smallint default_importance
     }
 ```
 
 Quy ước của `kg.relation`:
 
-- Mỗi cặp loại quan hệ thuận/nghịch (ví dụ `parent_of` / `child_of`) chỉ lưu **một chiều chính** (`is_primary`). Chiều ngược được suy ra khi đọc.
-- Loại đối xứng (`spouse_of`, `friend_of`, `ally_of`) lưu một lần, nút có id nhỏ hơn đứng trước.
-- Loại có `is_acyclic` (cha mẹ–con) được kiểm tra vòng lặp bằng recursive CTE trước khi ghi.
-- `CHECK (from_id <> to_id)`: không nối một nút với chính nó.
-- `importance` (1 đến 5, `CHECK`): độ quan trọng riêng của từng quan hệ. Sơ đồ mở ra chỉ với các liên kết mức 5 (kế vị, sáng lập, chức vụ đứng đầu); bấm "Tải thêm" hạ ngưỡng từng bậc. Liên kết chức vụ lấy mức từ `history.office_type.importance` (Hoàng đế/Vua/Công/Chúa là 5, Nhiếp chính và Tể tướng là 3, còn lại 2).
-- `kg.relation_type.default_importance`: điểm khởi đầu của quan hệ **mới** thuộc loại đó (kế vị, sáng lập 5; chinh phục, tách ra 4; cha mẹ-con, vợ chồng, anh em, chư hầu, đồng minh 3; thầy trò, bạn bè, đối thủ 2). Chỉ là giá trị mặc định lúc tạo: mỗi quan hệ vẫn lưu điểm riêng, đổi điểm mặc định không động tới quan hệ đã có.
-- Unique index `relation_unique_key` (loại, hai đầu, biến thể) chặn trùng lặp; `kg.name` chỉ có một tên chính mỗi nút (kiểm tra ở `validation.ts`); `kg.citation` không lặp (nút, nguồn, vị trí trong nguồn).
-- `kg.name.name_normalized` có chỉ mục GIN trigram (`pg_trgm`) cho tìm kiếm theo chuỗi con; chữ không phải Latin được chuyển tự (`transliteration`) khi chuẩn hoá.
-- Ngày (`kg.fuzzy_date`): năm theo cách sử học (1 TCN là -1, không có năm 0), `earliest_jdn`/`latest_jdn` là số ngày Julius để sắp xếp, `edtf` có hậu tố `j` cho lịch Julius và `~` cho ngày xấp xỉ.
-- Mọi thao tác ghi của admin được ghi vào `kg.audit_log` (ai, bảng nào, dòng nào, nội dung gửi lên).
-- Nhãn tiếng Việt của loại quan hệ nằm trong `kg.label`, không nằm trong `relation_type`.
+- **Mỗi sự thật một dòng.** Cặp loại thuận/nghịch (`parent_of` / `child_of`) chỉ lưu chiều chính. Loại đối xứng (`spouse_of`, `ally_of`...) lưu một lần, id nhỏ đứng trước. Unique theo loại, hai đầu và `variant`.
+- **Vòng lặp** của loại `is_acyclic` (hiện chỉ có `parent_of`) bị chặn trước khi ghi.
+- **`importance`** quyết định liên kết hiện sớm hay muộn trên sơ đồ. Quan hệ mới lấy `default_importance` của loại; đổi giá trị mặc định không ảnh hưởng quan hệ đã có. Liên kết chức vụ lấy mức từ `history.office_type.importance`.
 
-## 2. Lớp miền lịch sử
+Mỗi nút có đúng một tên chính; quy tắc này kiểm tra ở `validation.ts`, không phải ở database.
 
-`history.person` và `history.polity` là **bảng mở rộng của `kg.node`**: dùng chung khoá chính (`id` vừa là PK vừa là FK sang `kg.node`).
+## 2. Nhân vật, chính thể, chức vụ
+
+`history.person`, `history.polity` và `history.event` dùng chung khoá chính với `kg.node`.
 
 ```mermaid
 erDiagram
-    NODE ||--o| PERSON : "id (mở rộng)"
-    NODE ||--o| POLITY : "id (mở rộng)"
-    POLITY_TYPE ||--o{ POLITY : "polity_type"
-
-    PERSON ||--o{ PERSON_DATE : "ngày sinh / mất"
+    NODE ||--o| PERSON : "cùng id"
+    NODE ||--o| POLITY : "cùng id"
+    PLACE |o--o{ PERSON : "nơi sinh, nơi mất"
+    PLACE |o--o{ PLACE : "parent_id"
+    PERSON ||--o{ PERSON_DATE : "ngày sinh, mất"
     FUZZY_DATE ||--o{ PERSON_DATE : "date_id"
-
+    FUZZY_DATE |o--o{ POLITY : "started_id, ended_id"
     PERSON ||--o{ TENURE : "person_id"
     POLITY |o--o{ TENURE : "polity_id"
     OFFICE_TYPE ||--o{ TENURE : "office_type"
-    SUCCESSION_MODE |o--o{ TENURE : "succession_mode"
-    FUZZY_DATE |o--o{ TENURE : "start_id / end_id"
-
+    FUZZY_DATE |o--o{ TENURE : "start_id, end_id"
     TENURE ||--o{ TENURE_ERA : "niên hiệu"
-    FUZZY_DATE |o--o{ TENURE_ERA : "start_id / end_id"
-
-    TENURE ||--o{ TENURE_SUCCESSION : "from_tenure_id"
-    TENURE ||--o{ TENURE_SUCCESSION : "to_tenure_id"
-    SUCCESSION_MODE ||--o{ TENURE_SUCCESSION : "mode"
-
-    FUZZY_DATE |o--o{ POLITY : "started_id / ended_id"
 
     PERSON {
-        uuid id PK,FK
-        text sex "male | female | unknown"
-        text historicity "historical | semi_legendary | legendary"
+        uuid id PK, FK
+        text sex "male, female, unknown"
+        text historicity "historical, semi_legendary, legendary"
         text summary
+        uuid birth_place_id FK
+        uuid death_place_id FK
+    }
+    PERSON_DATE {
+        uuid person_id FK
+        text kind "birth, death"
+        uuid date_id FK
+        boolean is_preferred "tối đa một dòng cho mỗi loại"
     }
     POLITY {
-        uuid id PK,FK
+        uuid id PK, FK
         text polity_type FK
         uuid started_id FK
         uuid ended_id FK
         text summary
     }
-    PERSON_DATE {
-        uuid id PK
-        uuid person_id FK
-        text kind "birth | death"
-        uuid date_id FK
-        bool is_preferred "mỗi (người, loại) chỉ một dòng ưu tiên"
-    }
     TENURE {
-        uuid id PK
         uuid person_id FK
         uuid polity_id FK
         text office_type FK
         text succession_mode FK
         uuid start_id FK
         uuid end_id FK
-        int seq "thứ tự trong chính thể"
-        bool disputed "thời gian hoặc việc giữ chức còn tranh cãi"
+        integer seq "thứ tự trong chính thể"
+        boolean disputed
+        smallint confidence
+        text note "chỉ cho người biên tập"
+        text state "accepted, alternative"
     }
     TENURE_ERA {
-        uuid id PK
         uuid tenure_id FK
-        text name "tên niên hiệu"
+        text name
         uuid start_id FK
         uuid end_id FK
-    }
-    TENURE_SUCCESSION {
-        uuid from_tenure_id PK,FK
-        uuid to_tenure_id PK,FK
-        text mode FK
-        text state
     }
     OFFICE_TYPE {
         text code PK
         text category
-        bool is_sovereign
-        int importance "1 đến 5, độ quan trọng của liên kết người giữ chức - chính thể"
+        boolean is_sovereign
+        smallint importance "1 đến 5"
+    }
+    PLACE {
+        uuid id PK
+        text name
+        text place_type "tự do, chưa có danh mục"
+        uuid parent_id FK
+        double_precision latitude
+        double_precision longitude
     }
 ```
 
-Cả hai FK `start_id` / `end_id` của `tenure` trỏ về `kg.fuzzy_date` (ngày mờ lưu dạng EDTF kèm khoảng JDN).
+Chức vụ `alternative` là cách hiểu của một sử gia khác về cùng ngôi vị: vẫn hiện trên trang với nhãn "Phiên bản khác", nhưng sơ đồ, tìm quan hệ và kiểm tra trùng thời gian bỏ qua.
 
-`tenure` còn có `confidence` (1 đến 5, null là chưa đánh giá), `note` và `state` (`accepted` hoặc
-`alternative`). Phiên bản `alternative` ghi lại cách hiểu của một sử gia khác cho cùng một ngôi vị;
-sơ đồ, danh sách chính thể dùng `accepted` và kiểm tra chồng lấn bỏ qua `alternative`.
+## 3. Sự kiện
 
-### 2.1. Sự kiện
+```mermaid
+erDiagram
+    NODE ||--o| EVENT : "cùng id"
+    EVENT_TYPE ||--o{ EVENT : "event_type"
+    EVENT |o--o{ EVENT : "parent_event_id"
+    PLACE |o--o{ EVENT : "place_id"
+    FUZZY_DATE |o--o{ EVENT : "start_id, end_id"
+    EVENT ||--o{ EVENT_PARTICIPANT : "event_id"
+    NODE ||--o{ EVENT_PARTICIPANT : "người hoặc chính thể"
+    PARTICIPANT_ROLE ||--o{ EVENT_PARTICIPANT : "role"
 
-`history.event` (1-1 với `kg.node.kind = 'event'`, nên có tên, slug, nguồn, nhật ký như nhân vật):
-`event_type` (danh mục `history.event_type`), `start_id`, `end_id` (ngày mờ), `place_id`,
-`parent_event_id` (chiến dịch chứa trận đánh), `summary`, `outcome`. Văn bản dài nằm ở `kg.node.body`.
+    EVENT {
+        uuid id PK, FK
+        text event_type FK
+        uuid start_id FK
+        uuid end_id FK
+        uuid place_id FK
+        uuid parent_event_id FK "cuộc chiến chứa trận đánh"
+        text summary
+        text outcome
+    }
+    EVENT_PARTICIPANT {
+        uuid event_id FK
+        uuid node_id FK
+        text role FK
+        smallint side "phe 1, 2...; null nếu không chia phe"
+        text note
+        integer sort_order
+    }
+```
 
-`history.event_participant` (`event_id`, `node_id`, `role`, `side`, `note`, `sort_order`): người hoặc
-chính thể tham gia với vai trò thuộc danh mục `history.participant_role`. `side` gom các bên của
-một cuộc chiến hay hiệp ước (1, 2...). Khoá duy nhất `(event_id, node_id, role)`; ghi lại danh sách
-dùng upsert chứ không xoá rồi chèn, vì hai việc đó chạy chung một câu SQL nên không có thứ tự cố định.
-Sự kiện chưa là nút trong đồ thị quan hệ (đồ thị chỉ có nhân vật và chính thể); xem sự kiện của một
-nút bằng `GET /events?node=<id>`.
+Một nút giữ mỗi vai trò tối đa một lần trong một sự kiện.
 
-## 3. Nguồn, trích dẫn, ngày mờ và nhật ký
-
-`kg.citation` là **tham chiếu đa hình**: `(subject_table, subject_id)` có thể trỏ tới `person`, `polity`, `event`, `tenure` hoặc `relation`, nên không có khoá ngoại thật cho cột `subject_id`. Cột `stance` (`supports`, `disputes`, `mentions`) cho biết nguồn ủng hộ, phản bác hay chỉ nhắc đến điều được nêu, để một quan hệ còn tranh cãi trỏ được tới nguồn của từng phía.
+## 4. Nguồn và ngày
 
 ```mermaid
 erDiagram
     SOURCE ||--o{ CITATION : "source_id"
-    CITATION }o..o| PERSON : "subject_table = person"
-    CITATION }o..o| POLITY : "subject_table = polity"
-    CITATION }o..o| TENURE : "subject_table = tenure"
-    CITATION }o..o| RELATION : "subject_table = relation"
-    LANGUAGE |o--o{ SOURCE : "language"
-    CALENDAR |o--o{ FUZZY_DATE : "source_calendar"
-    LANGUAGE ||--o{ LABEL : "language"
 
     SOURCE {
         uuid id PK
         text title
         text author
-        text kind
         text url
-        text license
-        smallint reliability
+        text license "hiện công khai"
+        smallint reliability "1 đến 5"
     }
     CITATION {
-        uuid id PK
-        text subject_table
-        uuid subject_id "không có FK (đa hình)"
+        text subject_table "person, polity, event, tenure, relation"
+        uuid subject_id "không có khoá ngoại"
         uuid source_id FK
-        text locator
+        text locator "trang, chương, tên bài"
         text quote
         smallint confidence "1 đến 5"
+        text stance "supports, disputes, mentions"
     }
     FUZZY_DATE {
         uuid id PK
-        text edtf
-        int earliest_jdn
-        int latest_jdn
-        text precision
-        text source_calendar FK
-        text original_text
-    }
-    LABEL {
-        text namespace PK
-        text code PK
-        text language PK,FK
-        text text
-    }
-    AUDIT_LOG {
-        uuid id PK
-        text table_name
-        uuid row_id
-        text action
-        text actor
-        jsonb before
-        jsonb after
+        text edtf "dạng chữ, ví dụ 1428-04 hoặc 1010~"
+        integer earliest_jdn
+        integer latest_jdn
+        text precision "year, month, day"
     }
 ```
 
-`kg.label` giữ nhãn hiển thị (tiếng Việt) cho mọi bảng danh mục, theo khoá `(namespace, code, language)`. `kg.audit_log` ghi lịch sử thay đổi, không có khoá ngoại.
+- Cùng một nguồn và vị trí không dẫn hai lần cho cùng một đối tượng.
+- **Ngày:** 1 TCN lưu là `-1`, không có năm 0. Hậu tố `j` là lịch Julius, `~` là ước chừng.
+- **Đổi cách tính ngày** thì chạy `pnpm --filter @lineagraph/core db:recompute-dates` để tính lại JDN.
 
-## 4. Lớp học và tài khoản
+## 5. Danh mục
 
-```mermaid
-erDiagram
-    NODE ||--o{ CARD : "node_id"
-    CARD ||--o{ REVIEW_LOG : "card_id"
-    NODE ||--o{ PROGRESS : "node_id"
+Thêm giá trị là thêm dòng. Nhãn tiếng Việt nằm ở `kg.label`, khoá `(namespace, code, language)`.
 
-    CARD {
-        uuid id PK
-        uuid node_id FK
-        uuid relation_id "chưa có FK"
-        timestamptz due_at
-        real stability
-        real difficulty
-        text state
-    }
-    REVIEW_LOG {
-        uuid id PK
-        uuid card_id FK
-        int rating
-        timestamptz reviewed_at
-    }
-    PROGRESS {
-        uuid id PK
-        uuid node_id FK
-        real mastered_ratio
-        jsonb stats
-    }
-    ADMIN {
-        uuid id PK
-        text email UK
-        text password_hash
-        timestamptz created_at
-    }
-```
+| Sửa được trong admin (Cài đặt)                                                                                                                                                     | Chỉ thêm bằng code/seed                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `kg.relation_type`, `kg.name_kind`, `kg.attribute_type`, `history.polity_type`, `history.office_type`, `history.succession_mode`, `history.event_type`, `history.participant_role` | `kg.node_kind`, `kg.language`, `kg.calendar` |
 
-`auth.admin` hoàn toàn độc lập, không liên kết với bảng nào khác.
+`pnpm db:seed` thêm giá trị còn thiếu và **đặt lại nhãn, nhóm và tính chất của các mã có sẵn trong `seed.ts`** về mặc định. Mức quan trọng mặc định và các mã do admin tự thêm được giữ nguyên.
 
-## 5. Các bảng danh mục
+## 6. Tài khoản và nhật ký
 
-Những bảng chỉ có cột `code` (và vài cột phụ) dùng làm khoá ngoại để giới hạn giá trị; thêm giá trị mới là thêm dòng dữ liệu, không sửa code. Nhãn tiếng Việt nằm trong `kg.label`.
+- `auth.admin`: email, mật khẩu đã băm và `token_version`. Đăng xuất hoặc đổi mật khẩu làm tăng `token_version`, mọi phiên cũ mất hiệu lực.
+- `kg.audit_log`: ai sửa bảng nào, dòng nào, nội dung gửi lên. Thay đổi ở danh mục và loại quan hệ **không** được ghi. Cột `before` chưa dùng.
 
-| Bảng                         | Dùng bởi                              | Admin sửa được             |
-| ---------------------------- | ------------------------------------- | -------------------------- |
-| `kg.node_kind`               | `kg.node.kind`                        | Không                      |
-| `kg.name_kind`               | `kg.name.kind`                        | Có                         |
-| `kg.language`, `kg.calendar` | tên, nguồn, ngày                      | Không                      |
-| `kg.relation_type`           | `kg.relation.type`                    | Có, ở trang "Loại quan hệ" |
-| `kg.attribute_type`          | `kg.attribute.type`                   | Có                         |
-| `history.polity_type`        | `history.polity`                      | Có                         |
-| `history.office_type`        | `history.tenure`                      | Có                         |
-| `history.succession_mode`    | `history.tenure`, `tenure_succession` | Có                         |
-| `history.event_type`         | `history.event`                       | Có                         |
-| `history.participant_role`   | `history.event_participant`           | Có                         |
+## 7. Có trong schema nhưng chưa dùng
 
-## 6. Những chỗ chưa có khoá ngoại
-
-Đã biết và chưa xử lý (đang chờ quyết định, xem phần cải tiến DB ở docs khác):
-
-- `kg.collection.parent_id`
-- `kg.node.merged_into`
-- `kg.name.valid_from`, `kg.name.valid_to` (lẽ ra trỏ `kg.fuzzy_date`)
-- `learning.card.relation_id` (lẽ ra trỏ `kg.relation`)
-- `kg.citation.subject_id` (đa hình, cố ý không có FK)
+- Bảng `kg.collection`, `kg.node_collection`, `kg.external_id`, `history.tenure_succession` và toàn bộ `learning.*`.
+- Cột `kg.node.merged_into`, `kg.name.valid_from`, `kg.name.valid_to`. `kg.node.review_state` và `kg.relation.state` luôn được ghi là `approved`, chưa có bước duyệt.
+- Chưa có khoá ngoại: `kg.collection.parent_id`, `kg.node.merged_into`, `kg.name.valid_from`, `kg.name.valid_to`, `learning.card.relation_id`.

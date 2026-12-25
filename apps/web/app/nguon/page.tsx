@@ -31,7 +31,6 @@ export default async function SourcesPage({ searchParams }: Props) {
   return (
     <>
       <PageHeader
-        eyebrow="Thư mục"
         title="Nguồn tư liệu"
         description={`${total} nguồn đang được dùng làm căn cứ. Mỗi trang nhân vật, chính thể và sự kiện nêu nguồn của riêng nó, kèm vị trí trong nguồn.`}
       />

@@ -13,7 +13,6 @@ export default function TermsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Chính sách"
         title="Điều khoản sử dụng"
         description="Cập nhật lần cuối: 6 tháng 10 năm 2026."
       />

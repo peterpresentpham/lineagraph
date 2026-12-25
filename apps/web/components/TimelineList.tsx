@@ -1,48 +1,47 @@
-import Link from "next/link";
-import { Badge } from "@lineagraph/ui";
+import { SpanChart } from "@/components/SpanChart";
 import { getLabels } from "@/lib/api";
-import { searchKindLabels } from "@/lib/labels";
+import { searchKindLabels, yearSpan } from "@/lib/labels";
 import type { TimelineEntry } from "@/lib/types";
 
-type Props = { entries: TimelineEntry[] };
+type Props = {
+  entries: TimelineEntry[];
+  /** Cuts bars that run past this year, such as a dynasty in the century it began. */
+  clipTo?: number;
+};
 
-// Dated entries (people, polities, events) as a vertical list, shared by the timeline and the
+const tones = { person: "primary", polity: "info", event: "highlight" } as const;
+
+// Dated entries (people, polities, events) on one time axis, shared by the timeline and the
 // "year" results of the search page.
-export async function TimelineList({ entries }: Props) {
+export async function TimelineList({ entries, clipTo }: Props) {
   const [polityLabels, eventLabels] = await Promise.all([
     getLabels("polity_type"),
     getLabels("event_type"),
   ]);
-  const detailLabel = (e: TimelineEntry) =>
-    e.kind === "polity"
-      ? (polityLabels[e.detail ?? ""] ?? searchKindLabels.polity)
-      : e.kind === "event"
-        ? (eventLabels[e.detail ?? ""] ?? searchKindLabels.event)
-        : searchKindLabels.person;
+  const labels = { polity: polityLabels, event: eventLabels };
 
   return (
-    <ul className="border-border ml-1 flex flex-col gap-3 border-l-2 pl-5">
-      {entries.map((e) => (
-        <li key={`${e.kind}-${e.slug}`}>
-          <Link
-            href={`/${e.kind}/${e.slug}`}
-            className="surface-interactive flex items-center justify-between gap-3 p-3.5"
-          >
-            <span>
-              <span className="text-foreground font-semibold">{e.name}</span>
-              <span className="text-muted-foreground ml-3 text-sm">
-                {e.start?.label}
-                {e.end ? ` – ${e.end.label}` : e.kind === "event" ? "" : " – ?"}
-              </span>
-            </span>
-            <Badge
-              variant={e.kind === "polity" ? "success" : e.kind === "event" ? "warning" : "info"}
-            >
-              {detailLabel(e)}
-            </Badge>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <SpanChart
+      clipTo={clipTo}
+      rows={entries.map((e) => {
+        const from = e.start?.year ?? e.end?.year ?? null;
+        const isEvent = e.kind === "event";
+        return {
+          key: `${e.kind}-${e.slug}`,
+          href: `/${e.kind}/${e.slug}`,
+          title: e.name,
+          // Most rows are people; saying so on each would only add noise.
+          meta:
+            e.kind === "person"
+              ? undefined
+              : (labels[e.kind][e.detail ?? ""] ?? searchKindLabels[e.kind]),
+          years: isEvent && !e.end ? (e.start?.label ?? "?") : yearSpan(e.start, e.end),
+          from,
+          // An event with one date is a point; a life or a reign without an end stays open.
+          to: e.end?.year ?? (isEvent ? from : null),
+          tone: tones[e.kind],
+        };
+      })}
+    />
   );
 }

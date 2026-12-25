@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 
-// Consistency checks (design doc 7.6): problems the data can contain even though every write is
+// Consistency checks (docs/design.md, section 5): problems the data can contain even though every write is
 // validated, because it also arrives through scripts and older versions. Each check is one query;
 // they run together and each reports at most MAX_PER_CHECK examples plus its true count.
 

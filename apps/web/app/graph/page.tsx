@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/PageHeader";
 import { GraphExplorer } from "@/components/GraphExplorer";
+import { StarterLinks } from "@/components/StarterLinks";
 import { apiResult } from "@/lib/api";
 import { findGraphRoot } from "@/lib/graph-root";
 
@@ -19,9 +20,8 @@ export default async function GraphPage({ searchParams }: Props) {
   return (
     <>
       <PageHeader
-        eyebrow="Khám phá"
         title="Sơ đồ quan hệ"
-        description="Chọn một nhân vật hoặc chính thể để xem những ai liên quan quanh họ. Mỗi lần hiện một số lượng vừa phải, bấm “+N” hoặc “Tải thêm” để mở rộng."
+        description="Chọn một nhân vật hoặc chính thể để xem những ai liên quan quanh họ."
         className="mb-8"
       />
       {/* Keyed by status too, so nothing is carried over from one bad link to the next. */}
@@ -30,6 +30,7 @@ export default async function GraphPage({ searchParams }: Props) {
         initial={found?.status === "ok" ? found.root : undefined}
         initialStatus={found && found.status !== "ok" ? found.status : undefined}
       />
+      {!node && <StarterLinks hrefFor={(slug) => `/graph?node=${encodeURIComponent(slug)}`} />}
     </>
   );
 }

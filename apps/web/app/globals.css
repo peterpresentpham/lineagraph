@@ -10,38 +10,86 @@
   }
 }
 
-/* Hero ornament: the tree draws itself once, and its nodes breathe slowly. */
-@keyframes motif-draw {
+/* The public site is set like a printed reference work: tighter corners, flat surfaces and a
+   narrower measure than the admin app, which shares the same theme. */
+:root {
+  --radius: 0.5rem;
+  --container-page: 80rem;
+  --shadow-brand: 0 0 #0000;
+  --shadow-card: 0 0 #0000;
+  --shadow-card-hover: 0 6px 20px -8px var(--shadow-color);
+  accent-color: var(--primary);
+}
+
+/* A band of colour that reaches both edges of the window from inside the page column. */
+@utility full-bleed {
+  margin-inline: calc(50% - 50vw);
+}
+/* No coloured glow under buttons here (unlayered, so it wins over the utility). */
+[data-slot="button"] {
+  --tw-shadow: 0 0 #0000;
+}
+body {
+  overflow-x: clip;
+}
+
+/* ---- Motion ----
+   `data-reveal` elements play once, when MotionObserver starts them. The `motion` class is
+   only there for visitors who accept motion, so without it (or without script, or on paper)
+   everything is simply visible. `backwards` leaves no transform behind afterwards, which would
+   trap pop-up lists under later content. */
+@keyframes reveal-rise {
   from {
-    stroke-dashoffset: 1;
+    opacity: 0;
+    transform: translateY(1rem);
   }
+}
+@keyframes reveal-draw {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes reveal-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes reveal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-20deg);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+}
+@keyframes drum-turn {
   to {
-    stroke-dashoffset: 0;
+    rotate: 360deg;
   }
 }
-@keyframes motif-breathe {
-  0%,
-  100% {
-    opacity: 0.65;
+@media screen {
+  .motion [data-reveal] {
+    animation: reveal-rise 0.65s var(--ease-smooth) calc(var(--i, 0) * 70ms) backwards paused;
   }
-  50% {
-    opacity: 1;
+  .motion [data-reveal="draw"] {
+    animation-name: reveal-draw;
+    animation-duration: 0.35s;
+    transform-origin: top;
   }
-}
-.motif-branch {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: motif-draw 2.4s var(--ease-smooth) 0.2s forwards;
-}
-.motif-node {
-  animation: motif-breathe 5s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .motif-branch {
-    stroke-dashoffset: 0;
-    animation: none;
+  .motion [data-reveal="pop"] {
+    animation-name: reveal-pop;
+    animation-delay: calc(var(--i, 0) * 180ms + 250ms);
   }
-  .motif-node {
-    animation: none;
+  /* A bar on a time axis grows from its first year, together with its row. */
+  .motion [data-reveal] .span-bar {
+    animation: reveal-grow 0.9s var(--ease-smooth) 0.2s backwards paused;
+    transform-origin: left;
+  }
+  .motion .drum-ring {
+    animation: drum-turn 200s linear infinite;
+  }
+  .motion .drum-ring-reverse {
+    animation: drum-turn 140s linear infinite reverse;
   }
 }

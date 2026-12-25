@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { FilterChips } from "@/components/FilterChips";
 import { PageHeader } from "@/components/PageHeader";
 import { Empty } from "@/components/Section";
 import { TimelineList } from "@/components/TimelineList";
 import { apiGet } from "@/lib/api";
-import { centuryLabel } from "@/lib/labels";
+import { centuryEnd, centuryLabel } from "@/lib/labels";
 import type { TimelineEntry } from "@/lib/types";
 
 export const metadata: Metadata = {
@@ -38,9 +40,8 @@ export default async function TimelinePage({ searchParams }: Props) {
   return (
     <>
       <PageHeader
-        eyebrow="Theo thế kỷ"
         title="Dòng thời gian"
-        description="Chính thể, nhân vật và sự kiện theo thứ tự thời gian. Chọn một thế kỷ để xem."
+        description="Ai sống cùng thời với ai: mỗi thanh là một cuộc đời hoặc một triều đại bắt đầu trong thế kỷ đã chọn."
       />
       {index.length === 0 ? (
         <div className="mt-8">
@@ -48,44 +49,50 @@ export default async function TimelinePage({ searchParams }: Props) {
         </div>
       ) : (
         <>
-          <nav aria-label="Chọn thế kỷ" className="mt-6 flex flex-wrap gap-2">
-            {index.map((i) => (
-              <Link
-                key={i.century}
-                href={`/timeline?c=${i.century}`}
-                aria-current={i.century === century ? "true" : undefined}
-                className={
-                  i.century === century
-                    ? "border-primary bg-accent text-foreground inline-flex min-h-8 items-center rounded-full border px-3.5 text-sm"
-                    : "bg-card text-muted-foreground hover:text-foreground inline-flex min-h-8 items-center rounded-full border px-3.5 text-sm transition-colors"
-                }
-              >
-                {centuryLabel(i.century)} <span className="ml-1.5 text-xs">({i.count})</span>
-              </Link>
-            ))}
-          </nav>
+          <FilterChips
+            label="Chọn thế kỷ"
+            items={index.map((i) => ({
+              key: String(i.century),
+              label: centuryLabel(i.century).replace("Thế kỷ ", "TK "),
+              href: `/timeline?c=${i.century}`,
+              count: i.count,
+              active: i.century === century,
+            }))}
+          />
 
           <section className="mt-8" aria-labelledby="century-title">
-            <h2 id="century-title" className="text-gradient mb-4 w-fit text-2xl">
+            <h2 id="century-title" className="mb-5 text-2xl">
               {century !== undefined && centuryLabel(century)}
             </h2>
-            <TimelineList entries={entries} />
+            <TimelineList
+              entries={entries}
+              clipTo={century === undefined ? undefined : centuryEnd(century) + 100}
+            />
           </section>
 
-          <div className="mt-8 flex items-center justify-between gap-3 text-sm">
+          <nav
+            aria-label="Thế kỷ trước và sau"
+            className="mt-6 flex items-center justify-between gap-3 font-medium"
+          >
             {previous ? (
-              <Link href={`/timeline?c=${previous.century}`} className="underline">
-                ← {centuryLabel(previous.century)}
+              <Link
+                href={`/timeline?c=${previous.century}`}
+                className="inline-flex min-h-11 items-center gap-1.5"
+              >
+                <ArrowLeft className="size-4" aria-hidden /> {centuryLabel(previous.century)}
               </Link>
             ) : (
               <span />
             )}
             {next && (
-              <Link href={`/timeline?c=${next.century}`} className="underline">
-                {centuryLabel(next.century)} →
+              <Link
+                href={`/timeline?c=${next.century}`}
+                className="inline-flex min-h-11 items-center gap-1.5"
+              >
+                {centuryLabel(next.century)} <ArrowRight className="size-4" aria-hidden />
               </Link>
             )}
-          </div>
+          </nav>
         </>
       )}
     </>

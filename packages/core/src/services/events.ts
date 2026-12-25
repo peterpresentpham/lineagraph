@@ -269,11 +269,12 @@ const participantInsert = (eventId: string, input: EventInput, from: string) => 
   on conflict (event_id, node_id, role)
   do update set side = excluded.side, note = excluded.note, sort_order = excluded.sort_order`;
 
-export async function createEvent(input: EventInput) {
+/** `options.slug` is used as is: a taken one is rejected by the database. */
+export async function createEvent(input: EventInput, options: { slug?: string } = {}) {
   await assertEventRefs(input);
   // One statement after one slug lookup, like createPerson and createPolity.
   const id = randomUUID();
-  const slug = await uniqueSlug(input.names);
+  const slug = options.slug ?? (await uniqueSlug(input.names));
   const start = dateInsert(input.start);
   const end = dateInsert(input.end);
   await db.execute(sql`

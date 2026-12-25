@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Button } from "@lineagraph/ui";
+import { BronzeDrum } from "@/components/BronzeDrum";
 import { PageHeader } from "@/components/PageHeader";
-import { NodePicker } from "@/components/NodePicker";
+import { RelationFinder } from "@/components/RelationFinder";
 import { RelationList } from "@/components/RelationList";
 import { RelationPath } from "@/components/RelationPath";
 import { Empty, Section } from "@/components/Section";
 import { apiGet } from "@/lib/api";
 import { kinshipNote } from "@/lib/relation-notes";
-import type { RelationResult } from "@/lib/types";
+import type { PersonSummary, RelationResult } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: "Tìm mối quan hệ",
@@ -57,42 +57,57 @@ export default async function RelationsPage({ searchParams }: Props) {
   };
   const missingTerm = result && kinshipNote(result, includeDisputed);
   const [initA, initB] = await Promise.all([pre(a), pre(b)]);
+  const flags = {
+    ...(includeDisputed ? { disputed: "1" } : {}),
+    ...(neutralTerms ? { terms: "neutral" } : {}),
+  };
+  // Before a first search: pairs of well-connected people to try.
+  const people =
+    a || b
+      ? []
+      : await apiGet<{ items: PersonSummary[] }>("/persons?limit=6&sort=notable")
+          .then((r) => r.items)
+          .catch(() => []);
+  const examples = people
+    .slice(0, Math.floor(people.length / 2))
+    .map((p, i) => [p, people[i + Math.floor(people.length / 2)]!] as const);
 
   return (
     <>
       <PageHeader
-        eyebrow="Khám phá"
         title="Tìm mối quan hệ"
         description="Chọn hai nhân vật hoặc chính thể để xem họ có quan hệ gì, trực tiếp hay qua những ai."
       />
-      <form id="finder" className="surface mt-8 flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
-        <NodePicker key={`a-${initA?.slug}`} name="a" label="Người thứ nhất" initial={initA} />
-        <NodePicker key={`b-${initB?.slug}`} name="b" label="Người thứ hai" initial={initB} />
-        <Button type="submit" size="lg">
-          Tìm
-        </Button>
-      </form>
-      <label className="text-muted-foreground mt-3 flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          form="finder"
-          name="disputed"
-          value="1"
-          defaultChecked={includeDisputed}
+      <div className="mt-8">
+        <RelationFinder
+          a={initA}
+          b={initB}
+          swapHref={
+            a && b ? `/relations?${new URLSearchParams({ a: b, b: a, ...flags })}` : undefined
+          }
+          options={{ disputed: includeDisputed, neutralTerms }}
         />
-        Bao gồm cả quan hệ còn tranh cãi
-      </label>
-      <label className="text-muted-foreground mt-2 flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          form="finder"
-          name="terms"
-          value="neutral"
-          defaultChecked={neutralTerms}
-        />
-        Dùng cách gọi trung tính (không phân nội/ngoại, bác/chú/cô/cậu/dì), hợp với gia đình ngoài
-        Việt Nam
-      </label>
+      </div>
+
+      {examples.length > 0 && (
+        <section className="mt-8" aria-labelledby="examples">
+          <h2 id="examples" className="text-lg">
+            Thử với
+          </h2>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {examples.map(([x, y]) => (
+              <li key={x.slug}>
+                <Link
+                  href={`/relations?a=${x.slug}&b=${y.slug}`}
+                  className="bg-card text-foreground hover:border-foreground inline-flex min-h-10 items-center rounded-lg border px-3.5 text-sm font-medium no-underline hover:no-underline"
+                >
+                  {x.name} và {y.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {problem && (
         <p role="alert" className="text-destructive mt-6 text-sm">
@@ -103,67 +118,71 @@ export default async function RelationsPage({ searchParams }: Props) {
       {result && (
         <>
           {result.kinship && (
-            <div className="border-primary bg-accent mt-8 rounded-md border p-5">
-              <div className="text-muted-foreground text-xs uppercase tracking-wide">
-                Quan hệ họ hàng
-              </div>
-              <p className="mt-1 font-serif text-2xl">{result.kinship.sentence}</p>
-              <p className="text-muted-foreground mt-1">
-                {result.a.name} là <b>{result.kinship.aIs}</b>, {result.b.name} là{" "}
-                <b>{result.kinship.bIs}</b>
-                {result.kinship.ancestor && (
-                  <>
-                    {" "}
-                    · Tổ chung:{" "}
-                    <Link href={`/person/${result.kinship.ancestor.slug}`}>
-                      {result.kinship.ancestor.name}
-                    </Link>
-                  </>
+            <section
+              className="on-lacquer relative mt-8 overflow-hidden rounded-2xl p-6 sm:p-9"
+              aria-label="Kết quả"
+              data-reveal
+            >
+              <BronzeDrum className="text-lacquer-accent absolute -right-24 top-1/2 w-96 -translate-y-1/2 opacity-30 max-sm:opacity-15" />
+              <div className="relative">
+                <p className="max-w-3xl text-balance font-serif text-2xl font-semibold leading-snug sm:text-3xl">
+                  {result.kinship.sentence}
+                </p>
+                <p className="text-muted-foreground mt-3">
+                  {result.a.name} là <b className="text-foreground">{result.kinship.aIs}</b>,{" "}
+                  {result.b.name} là <b className="text-foreground">{result.kinship.bIs}</b>.
+                  {result.kinship.ancestor && (
+                    <>
+                      {" "}
+                      Tổ chung:{" "}
+                      <Link href={`/person/${result.kinship.ancestor.slug}`} className="underline">
+                        {result.kinship.ancestor.name}
+                      </Link>
+                      .
+                    </>
+                  )}
+                </p>
+                {result.kinship.note && (
+                  <p className="text-muted-foreground mt-2 text-sm">{result.kinship.note}</p>
                 )}
-              </p>
-              {result.kinship.note && (
-                <p className="text-muted-foreground mt-1 text-sm">{result.kinship.note}</p>
+              </div>
+            </section>
+          )}
+
+          {missingTerm && <p className="text-muted-foreground mt-8 max-w-3xl">{missingTerm}</p>}
+
+          <div className="mt-10 flex flex-col gap-10">
+            {result.direct.length > 0 && (
+              <Section title="Quan hệ trực tiếp">
+                <RelationList relations={result.direct} />
+              </Section>
+            )}
+
+            <Section
+              title="Họ nối với nhau qua những ai"
+              description="Hiện tối đa 5 chuỗi, tìm trong một phạm vi nhất định, nên có thể còn chuỗi khác."
+            >
+              {result.truncated && (
+                <p className="text-muted-foreground mb-3 text-sm">
+                  Đồ thị quanh hai đối tượng này rất dày nên kết quả có thể chưa đầy đủ.
+                </p>
               )}
-            </div>
-          )}
-
-          {missingTerm && (
-            <p className="text-muted-foreground mt-8 rounded-md border p-5 text-sm">
-              {missingTerm}
-            </p>
-          )}
-
-          {result.direct.length > 0 && (
-            <Section title="Quan hệ trực tiếp">
-              <RelationList relations={result.direct} />
+              {result.paths.length === 0 ? (
+                <Empty>
+                  Chưa tìm thấy mối liên hệ nào giữa {result.a.name} và {result.b.name} trong dữ
+                  liệu hiện có.
+                </Empty>
+              ) : (
+                <ol className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {result.paths.map((p, i) => (
+                    <li key={i}>
+                      <RelationPath steps={p.steps} index={i} />
+                    </li>
+                  ))}
+                </ol>
+              )}
             </Section>
-          )}
-
-          <Section title="Các chuỗi quan hệ">
-            <p className="text-muted-foreground mb-3 text-sm">
-              Trang chỉ hiện tối đa 5 chuỗi và chỉ tìm trong một phạm vi nhất định, nên có thể còn
-              chuỗi khác.
-            </p>
-            {result.truncated && (
-              <p className="text-muted-foreground mb-3 text-sm">
-                Đồ thị quanh hai đối tượng này rất dày nên kết quả có thể chưa đầy đủ.
-              </p>
-            )}
-            {result.paths.length === 0 ? (
-              <Empty>
-                Chưa tìm thấy mối liên hệ nào giữa {result.a.name} và {result.b.name} trong dữ liệu
-                hiện có.
-              </Empty>
-            ) : (
-              <ol className="flex flex-col gap-4">
-                {result.paths.map((p, i) => (
-                  <li key={i}>
-                    <RelationPath steps={p.steps} index={i} />
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Section>
+          </div>
         </>
       )}
     </>
