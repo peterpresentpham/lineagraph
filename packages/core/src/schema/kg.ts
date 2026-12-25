@@ -15,7 +15,7 @@ import {
 import { sql } from "drizzle-orm";
 
 // Shared base layer for every domain (person, polity, place, event, ...).
-// Details and rationale for each table: docs/design.md section 5, current diagrams in docs/database.md.
+// Details and rationale for each table: docs/design.md; diagrams: docs/database.md.
 export const kg = pgSchema("kg");
 
 export const nodeKind = kg.table("node_kind", {

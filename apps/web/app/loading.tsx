@@ -1,16 +1,9 @@
-import { Skeleton } from "@lineagraph/ui";
-import { GridSkeleton, SectionSkeleton } from "@/components/Skeletons";
+import { GridSkeleton, HeadingSkeleton, SectionSkeleton } from "@/components/Skeletons";
 
 export default function Loading() {
   return (
     <>
-      <div className="border-l-primary bg-card border-l-4 px-8 py-10 shadow-[0_1px_0_var(--border)]">
-        <Skeleton className="h-3 w-16" />
-        <Skeleton className="mt-4 h-9 w-full max-w-2xl" />
-        <Skeleton className="mt-2 h-9 w-2/3 max-w-xl" />
-        <Skeleton className="mt-4 h-5 w-full max-w-xl" />
-        <Skeleton className="mt-6 h-12 w-full max-w-md" />
-      </div>
+      <HeadingSkeleton titleClassName="h-12 w-full max-w-lg" subtitleClassName="w-full max-w-xl" />
       <SectionSkeleton headingClassName="w-28">
         <GridSkeleton count={6} itemClassName="h-20" />
       </SectionSkeleton>

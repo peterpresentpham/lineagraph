@@ -1,22 +1,22 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Badge } from "@lineagraph/ui";
+import { Network, History } from "lucide-react";
 import { CitationList } from "@/components/CitationList";
+import { DetailPage } from "@/components/DetailPage";
 import { EntityEgoGraph } from "@/components/EntityEgoGraph";
+import { EventCard } from "@/components/EventCard";
+import { JsonLd } from "@/components/JsonLd";
+import { durationLabel } from "@/components/PolityChart";
+import { ReadNext } from "@/components/ReadNext";
 import { RelationCompare } from "@/components/RelationCompare";
 import { Attributes, RelationList } from "@/components/RelationList";
-import { JsonLd } from "@/components/JsonLd";
-import { breadcrumbData, isoDate } from "@/lib/structuredData";
-import { PageHeader } from "@/components/PageHeader";
-import { CiteButton } from "@/components/CiteButton";
-import { ReadNext } from "@/components/ReadNext";
-import { ReportLink } from "@/components/ReportLink";
 import { Empty, Section } from "@/components/Section";
-import { SITE_URL } from "@/lib/site";
+import { SpanChart } from "@/components/SpanChart";
 import { apiGet, getLabels } from "@/lib/api";
+import { centuryLabel, centuryOf, lifeSpan, yearSpan } from "@/lib/labels";
 import { recordOpenGraph } from "@/lib/seo";
+import { SITE_URL } from "@/lib/site";
+import { breadcrumbData, isoDate } from "@/lib/structuredData";
 import type { Citation, EventSummary, PolityDetail } from "@/lib/types";
-import { EventCard } from "@/components/EventCard";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -47,6 +47,21 @@ export default async function PolityPage({ params }: Props) {
   ]);
   const otherNames = polity.names.filter((n) => !n.isPrimary);
 
+  const century = polity.started ? centuryOf(polity.started.year) : null;
+  // Nearly every row holds the same office, so it is said once above the chart.
+  const officeCounts = new Map<string, number>();
+  for (const t of polity.tenures) {
+    officeCounts.set(t.officeType, (officeCounts.get(t.officeType) ?? 0) + 1);
+  }
+  const mainOffice = [...officeCounts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const contents = [
+    { id: "nguoi-giu-chuc", label: "Người giữ chức vụ" },
+    polity.body && { id: "lich-su", label: "Lịch sử" },
+    events.items.length > 0 && { id: "su-kien", label: "Sự kiện liên quan" },
+    { id: "quan-he", label: "Quan hệ" },
+    citations.length > 0 && { id: "nguon", label: "Nguồn tư liệu" },
+  ].filter((c) => !!c);
+
   return (
     <>
       <JsonLd
@@ -66,123 +81,104 @@ export default async function PolityPage({ params }: Props) {
           { name: polity.name, path: `/polity/${polity.slug}` },
         ])}
       />
-      <PageHeader
-        hero
-        eyebrow="Chính thể"
+      <DetailPage
+        parent={{ href: "/polities", label: "Chính thể" }}
         title={polity.name}
-        description={
-          polity.started || polity.ended
-            ? `${polity.started?.label ?? "?"} – ${polity.ended?.label ?? "?"}`
-            : "Chưa rõ thời gian"
-        }
-        meta={
-          <>
-            <Badge variant="neutral">{typeLabels[polity.polityType] ?? polity.polityType}</Badge>
-            {otherNames.map((n, i) => (
-              <Badge key={i} variant="outline">
-                {n.name}
-              </Badge>
-            ))}
-          </>
-        }
-      />
-
-      {polity.summary && (
-        <Section title="Giới thiệu">
-          <p className="max-w-prose-page whitespace-pre-line text-lg leading-relaxed">
-            {polity.summary}
-          </p>
+        dates={lifeSpan(polity.started, polity.ended) || "Chưa rõ thời gian"}
+        lead={polity.summary}
+        path={`/polity/${polity.slug}`}
+        contents={contents}
+        facts={[
+          { label: "Loại", value: typeLabels[polity.polityType] ?? polity.polityType },
+          { label: "Tồn tại", value: durationLabel(polity) },
+          { label: "Tên khác", value: otherNames.map((n) => n.name).join(", ") },
+          { label: "Lượt giữ chức", value: polity.tenures.length || null },
+        ]}
+        actions={[
+          {
+            href: `/graph?node=${encodeURIComponent(slug)}`,
+            label: "Sơ đồ quan hệ",
+            icon: Network,
+          },
+          ...(century !== null
+            ? [{ href: `/timeline?c=${century}`, label: centuryLabel(century), icon: History }]
+            : []),
+        ]}
+      >
+        <Section
+          title="Những người giữ chức vụ"
+          id="nguoi-giu-chuc"
+          description={
+            mainOffice
+              ? `Mỗi thanh là thời gian tại vị. Chức vụ là ${(offices[mainOffice] ?? mainOffice).toLowerCase()}, trừ khi ghi khác.`
+              : undefined
+          }
+        >
+          {polity.tenures.length === 0 ? (
+            <Empty>Chưa có dữ liệu.</Empty>
+          ) : (
+            <SpanChart
+              rows={polity.tenures.map((t) => ({
+                key: t.id,
+                href: `/person/${t.person.slug}`,
+                title: t.person.name,
+                index: t.seq,
+                meta: [
+                  t.officeType !== mainOffice && (offices[t.officeType] ?? t.officeType),
+                  t.successionMode && (modes[t.successionMode] ?? t.successionMode),
+                  t.eras.length > 0 && `Niên hiệu ${t.eras.join(", ")}`,
+                  t.state === "alternative" && "Phiên bản khác",
+                  t.disputed && "Còn tranh cãi",
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                years: yearSpan(t.start, t.end) || "Chưa rõ",
+                from: t.start?.year ?? t.end?.year ?? null,
+                to: t.end?.year ?? null,
+                tone: t.seq == null ? "info" : "primary",
+              }))}
+            />
+          )}
         </Section>
-      )}
 
-      {polity.attributes.length > 0 && (
-        <Section title="Thông tin">
-          <Attributes items={polity.attributes} />
-        </Section>
-      )}
-
-      {polity.body && (
-        <Section title="Lịch sử">
-          <p className="max-w-prose-page whitespace-pre-line leading-relaxed">{polity.body}</p>
-        </Section>
-      )}
-
-      <Section title="Cây quan hệ">
-        <EntityEgoGraph slug={polity.slug} height={560} />
-      </Section>
-
-      <Section title="Quan hệ với các chính thể và nhân vật khác">
-        {polity.relations.length > 0 && <RelationList relations={polity.relations} />}
-        <div className={polity.relations.length > 0 ? "mt-5 border-t pt-5" : undefined}>
-          <RelationCompare subjectSlug={polity.slug} />
-        </div>
-      </Section>
-
-      <Section title="Những người giữ chức vụ">
-        {polity.tenures.length === 0 ? (
-          <Empty>Chưa có dữ liệu.</Empty>
-        ) : (
-          <ol className="flex flex-col gap-2">
-            {polity.tenures.map((t) => (
-              <li
-                key={t.id}
-                className="surface flex flex-wrap items-center justify-between gap-2 p-4"
-              >
-                <div className="flex items-center gap-3">
-                  {t.seq != null && (
-                    <span className="bg-accent text-accent-foreground grid size-9 place-items-center rounded-xl text-sm font-semibold">
-                      {t.seq}
-                    </span>
-                  )}
-                  <div>
-                    <Link href={`/person/${t.person.slug}`} className="font-semibold">
-                      {t.person.name}
-                    </Link>
-                    <div className="text-muted-foreground text-sm">
-                      {offices[t.officeType] ?? t.officeType}
-                      {t.successionMode && ` · ${modes[t.successionMode] ?? t.successionMode}`}
-                      {t.eras.length > 0 && ` · Niên hiệu: ${t.eras.join(", ")}`}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-muted-foreground flex items-center gap-2 text-sm">
-                  {t.state === "alternative" && <Badge variant="neutral">Phiên bản khác</Badge>}
-                  {t.disputed && <Badge variant="warning">Còn tranh cãi</Badge>}
-                  {t.start || t.end ? `${t.start?.label ?? "?"} – ${t.end?.label ?? "?"}` : ""}
-                </div>
-              </li>
-            ))}
-          </ol>
+        {polity.body && (
+          <Section title="Lịch sử" id="lich-su">
+            <p className="max-w-prose-page whitespace-pre-line leading-relaxed">{polity.body}</p>
+          </Section>
         )}
-      </Section>
 
-      {events.items.length > 0 && (
-        <Section title="Sự kiện liên quan">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {events.items.map((e) => (
-              <EventCard key={e.id} event={e} />
-            ))}
+        {polity.attributes.length > 0 && (
+          <Section title="Thông tin">
+            <Attributes items={polity.attributes} />
+          </Section>
+        )}
+
+        {events.items.length > 0 && (
+          <Section title="Sự kiện liên quan" id="su-kien">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {events.items.map((e) => (
+                <EventCard key={e.id} event={e} />
+              ))}
+            </div>
+          </Section>
+        )}
+
+        <Section title="Quan hệ" id="quan-he">
+          <div className="flex flex-col gap-6">
+            {polity.relations.length > 0 && <RelationList relations={polity.relations} />}
+            <EntityEgoGraph slug={polity.slug} height={560} />
+            <RelationCompare subjectSlug={polity.slug} subjectName={polity.name} />
           </div>
         </Section>
-      )}
 
-      {citations.length > 0 && (
-        <Section title="Nguồn tư liệu">
-          <CitationList citations={citations} />
-        </Section>
-      )}
+        {citations.length > 0 && (
+          <Section title="Nguồn tư liệu" id="nguon">
+            <CitationList citations={citations} />
+          </Section>
+        )}
 
-      <ReadNext
-        slug={polity.slug}
-        kind="polity"
-        relations={polity.relations}
-        start={polity.started}
-      />
-
-      <div className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-4 print:hidden">
-        <CiteButton title={polity.name} url={`${SITE_URL}/polity/${polity.slug}`} />
-        <ReportLink path={`/polity/${polity.slug}`} />
-      </div>
+        <ReadNext slug={polity.slug} kind="polity" relations={polity.relations} />
+      </DetailPage>
     </>
   );
 }

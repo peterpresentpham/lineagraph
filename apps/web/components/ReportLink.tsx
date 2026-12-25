@@ -11,7 +11,7 @@ export function ReportLink({ path }: Props) {
   return (
     <Link
       href={`/bao-loi?trang=${encodeURIComponent(path)}`}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm underline"
+      className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1.5 text-sm underline"
     >
       <Flag className="size-4" aria-hidden /> Báo lỗi trang này
     </Link>

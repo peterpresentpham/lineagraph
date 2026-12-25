@@ -7,7 +7,7 @@ import {
   type Sex,
 } from "./kinship";
 
-// Golden cases for the Vietnamese kinship terms (design doc section 7.7). The tree below is the
+// Golden cases for the Vietnamese kinship terms (docs/design.md, section 4). The tree below is the
 // early Hậu Lê royal line, plus invented relatives to cover the uncle / cousin / far cases.
 const people = new Map<string, KinPerson>();
 const person = (id: string, sex: Sex, birthYear: number | null = null) =>

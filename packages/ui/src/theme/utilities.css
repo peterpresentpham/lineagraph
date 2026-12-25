@@ -173,3 +173,20 @@
   --warning: oklch(0.82 0.15 85);
   --info: var(--color-indigo-300);
 }
+
+/* A lacquer-red field and the semantic tokens that belong on it, so ordinary components (cards,
+   muted text, links, buttons) stay readable inside it without variants of their own. */
+@utility on-lacquer {
+  background-color: var(--lacquer);
+  color: var(--lacquer-foreground);
+  --foreground: var(--lacquer-foreground);
+  --muted-foreground: var(--lacquer-muted);
+  --card: color-mix(in oklab, var(--lacquer) 82%, black);
+  --card-foreground: var(--lacquer-foreground);
+  --background: var(--lacquer);
+  --muted: color-mix(in oklab, var(--lacquer) 82%, black);
+  --border: color-mix(in oklab, var(--color-gold-300) 38%, var(--lacquer));
+  --primary: var(--lacquer-accent);
+  --primary-foreground: var(--color-brand-950);
+  --ring: var(--lacquer-accent);
+}

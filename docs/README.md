@@ -1,49 +1,61 @@
-# Tài liệu thiết kế
+# Tài liệu Sử Phả
 
-Bản copy làm việc, đặt cùng code để tiếp tục phát triển không cần mở repo kiến thức riêng.
-Nguồn gốc: repo kiến thức cá nhân `teencare/knowledge/stuff/` (xem ghi chú ở cuối file này) —
-khi hai bản lệch nhau, coi bản ở đây là bản đang dùng để code.
+| File                                       | Đọc khi                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| [`design.md`](design.md)                   | Cần hiểu nguyên tắc, mô hình dữ liệu và lý do của các quyết định   |
+| [`database.md`](database.md)               | Sửa schema hoặc viết truy vấn: sơ đồ bảng, quy ước, danh mục       |
+| [`services-and-ui.md`](services-and-ui.md) | Thêm trang hoặc API: danh sách trang, endpoint, mã lỗi, sơ đồ      |
+| [`theme.md`](theme.md)                     | Sửa giao diện: màu, khoảng cách, chuyển động, component dùng chung |
+| [`deploy.md`](deploy.md)                   | Đưa lên Railway, đặt biến môi trường, CI/CD                        |
+| [`operations.md`](operations.md)           | Sao lưu, khôi phục, xử lý sự cố, đọc log                           |
 
-| File                                       | Nội dung                                                                                                                                                                                                                          |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`design.md`](design.md)                   | Ý tưởng và thiết kế chi tiết: mục tiêu, mô hình khái niệm, **cấu trúc database và khả năng mở rộng (mục 5)**, thuật toán, chức năng chọn hai người (mục 7.7), học tập, kiến trúc, nguồn dữ liệu, rủi ro, MVP và lộ trình (mục 14) |
-| [`database.md`](database.md)               | **Sơ đồ quan hệ (ER) của database hiện tại**, vẽ bằng Mermaid, theo schema Drizzle đang chạy: lõi `kg.node`/`kg.relation`, lớp `history`, nguồn và trích dẫn, lớp học, danh mục, các chỗ chưa có khoá ngoại                       |
-| [`theme.md`](theme.md)                     | **Theme và hệ thống thiết kế dùng chung**: bốn lớp (nguyên liệu, ý nghĩa, mặc định, tiện ích), thang màu, khoảng cách, bo góc, đổ bóng, chữ, cách dùng lại cho app mới |
-| [`services-and-ui.md`](services-and-ui.md) | Tách kiến trúc thành 3 service (backend, app user, app admin), danh sách đầy đủ trang cho từng app, nhóm API ở backend, khớp với lộ trình 8 tuần                                                                                  |
+Quy ước viết code: [`../AGENTS.md`](../AGENTS.md).
 
-**Nên đọc theo thứ tự:** `design.md` mục 3 (nguyên tắc) → mục 5 (cơ sở dữ liệu) → mục 7.7 (chức
-năng cốt lõi) → mục 14 (MVP và lộ trình) → mục 15–16 (câu hỏi mở và mức độ chắc chắn), rồi
-`services-and-ui.md` mục 1 (kiến trúc service) → mục 2–3 (danh sách trang) → mục 5 (khớp lộ trình).
+## Chạy ở máy
 
-## Trạng thái
+Cần Node 22+, pnpm (phiên bản ở `packageManager` trong `package.json`) và một database Postgres. Các bước cài nằm ở [`../README.md`](../README.md).
 
-- **Sẵn sàng công khai (xem `deploy.md` mục "Checklist trước khi mở"):** phiên admin 30 phút và thu hồi được, giới hạn
-  đăng nhập theo địa chỉ và theo tài khoản, giới hạn riêng cho các đường đắt, cấu hình production phải đủ mới chạy,
-  `/health` kiểm tra DB, tắt êm, log JSON có mã yêu cầu, header bảo mật ở web/admin/API, font tự lưu, trang giới thiệu/nguồn/báo lỗi/
-  riêng tư/điều khoản, giấy phép dữ liệu CC BY-SA 4.0, ảnh xem trước theo bản ghi, sitemap/robots chuẩn, tìm kiếm và dòng thời gian
-  có sự kiện, script sao lưu/khôi phục và `scripts/smoke.mjs`. Vận hành: `operations.md`. Định dạng lỗi của API: `api-errors.md`.
-- **Giai đoạn:** app đã chạy được: web công khai, trang admin (nhân vật, chính thể, địa điểm,
-  quan hệ, chức vụ, nguồn, kiểm tra dữ liệu) và API đều có logic thật trên Postgres.
-  Admin có menu nhóm (Nội dung, Tư liệu, Hệ thống), tìm nhanh `Ctrl/⌘+K`, nút "+ Thêm" ở mọi trang;
-  danh sách có bộ lọc lưu trên URL, chọn nhiều dòng, xoá có "Hoàn tác" (xoá mềm nhân vật, chính thể,
-  sự kiện); trang chi tiết là một trang cuộn có mục lục, thanh Lưu (`Ctrl/⌘+S`) và thêm nhanh
-  cha/mẹ, vợ/chồng, con ngay trong thẻ Quan hệ; Tổng quan liệt kê việc cần làm và thay đổi gần đây. Chưa làm:
-  hàng đợi duyệt (`/review-queue*`) và phần học thẻ (`/review/today`, `/progress`), hiện chưa có
-  các route này nên API trả `404`; importer hàng loạt, ảnh và bản đồ.
-  Đã có: sự kiện với người tham gia theo vai trò, độ chắc chắn và ghi chú tranh cãi cho quan hệ và
-  chức vụ, phiên bản thay thế của chức vụ, trích dẫn có lập trường (ủng hộ, phản bác, nhắc đến). Với các bảng, nguồn sự thật là
-  `docs/database.md` và `packages/core/src/schema/`; những mô tả bảng `parentage`, `union`,
-  `person_closure`, `kinship_ruleset` trong `design.md` là thiết kế ban đầu đã được thay bằng
-  `kg.relation`.
-- Mọi SQL, thuật toán, con số ước tính trong `design.md` vẫn là **đề xuất thiết kế, chưa chạy
-  thử** — mục 16 của `design.md` liệt kê rõ chỗ đã xác minh và chưa.
+- `.env`: `JWT_SECRET` từ 32 ký tự, `ADMIN_PASSWORD` từ 12 ký tự. Ý nghĩa từng biến ở [`deploy.md`](deploy.md#2-biến-môi-trường).
+- Không có tài khoản admin mặc định. Chạy lại `pnpm db:create-admin` để đổi mật khẩu.
+- Địa chỉ: API `http://localhost:4200`, web `http://localhost:3200`, admin `http://localhost:4100`.
+
+### Lệnh dữ liệu
+
+Tất cả đều chạy lại được.
+
+| Lệnh             | Tác dụng                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm db:seed`   | Thêm danh mục còn thiếu, đồng thời đặt lại nhãn và thiết lập loại quan hệ có sẵn (xem [`database.md`](database.md#5-danh-mục))             |
+| `pnpm db:sample` | Thêm dữ liệu mẫu còn thiếu. **Không dùng cho database thật**                                                                               |
+| `pnpm db:events` | Thêm 28 sự kiện có nguồn thời Hậu Lê. Cần danh mục và đủ nhân vật, thiếu thì báo rồi dừng trước khi ghi. `--check` chỉ kiểm tra, không ghi |
+
+`db:sample` không tạo đủ nhân vật cho `db:events` (thiếu Lê Thái Tổ, Nguyễn Trãi...). Cả hai chỉ ghi vào `localhost` hoặc `127.0.0.1`, trừ khi có `--allow-remote-database`.
+
+### Kiểm tra
+
+```
+pnpm lint && pnpm format:check && pnpm typecheck
+pnpm check:contrast
+TEST_DATABASE_URL=postgres://.../lineagraph_test pnpm test
+pnpm build               # cần NEXT_PUBLIC_API_URL, SITE_URL, VITE_API_URL (hoặc ALLOW_LOCALHOST=1)
+```
+
+`TEST_DATABASE_URL` phải là database trống đã migrate và seed, **không bao giờ là database thật**, vì test tạo và xoá bản ghi. Không đặt thì các test cần database được bỏ qua.
+
+## Đã có
+
+- **Web công khai:** nhân vật, chính thể, sự kiện, dòng thời gian, tìm quan hệ, cây gia phả, sơ đồ, tìm kiếm, thử thách, "Hôm nay".
+- **Trang quản trị:** thêm, sửa, xoá mọi dữ liệu; gắn nguồn; kiểm tra chất lượng dữ liệu; nhật ký thay đổi.
+- **API:** đọc công khai, ghi cần đăng nhập.
+
+## Chưa có
+
+- Phần học và ôn tập: mới có bảng `learning.*`, chưa có API và giao diện.
+- Hàng đợi duyệt: dữ liệu admin nhập hiện ngay trên web.
+- Nhập hàng loạt từ Wikidata: `pnpm import:wikidata` mới là khung, chạy sẽ báo `not_implemented`.
+- Ảnh và bản đồ.
 
 ## Quy ước
 
-- Nội dung tài liệu thiết kế viết bằng tiếng Việt (giữ nguyên như bản gốc) — quy tắc "code phải
-  viết tiếng Anh" ở [`../CLAUDE.md`](../CLAUDE.md) áp dụng cho code, không áp dụng cho văn bản
-  thiết kế trong `docs/`.
-- Bản gốc/lịch sử chỉnh sửa trước khi có code nằm ở
-  `/Users/peterteencare/Documents/teencare/knowledge/stuff/` (`y-tuong-su-pha-app-hoc-lich-su.md`
-  và `thiet-ke-ui-va-kien-truc-service.md`). Từ khi có code, sửa tài liệu ở `docs/` này trước;
-  đồng bộ ngược lại repo kiến thức chỉ khi cần giữ lịch sử ở đó.
+- Viết tiếng Việt, ngắn, đúng với code đang chạy. Việc chưa làm phải ghi rõ là chưa làm.
+- Đổi hành vi, schema, biến môi trường hay endpoint thì sửa tài liệu trong cùng commit.

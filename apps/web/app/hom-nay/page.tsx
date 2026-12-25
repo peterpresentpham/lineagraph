@@ -43,8 +43,6 @@ export default async function TodayPage({ searchParams }: Props) {
   return (
     <>
       <PageHeader
-        hero
-        eyebrow="Hôm nay trong lịch sử"
         title={data ? `Ngày ${data.day} tháng ${data.month}` : "Hôm nay trong lịch sử"}
         description="Ai sinh ra, ai qua đời và việc gì đã xảy ra vào đúng ngày này, qua các thời đại."
       />
@@ -52,18 +50,18 @@ export default async function TodayPage({ searchParams }: Props) {
         <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Chọn ngày">
           <Link
             href={`/hom-nay?d=${shiftDay(data.month, data.day, -1)}`}
-            className="inline-flex items-center gap-1.5 text-sm font-medium"
+            className="inline-flex min-h-11 items-center gap-1.5 font-medium"
           >
             <ArrowLeft className="size-4" aria-hidden /> Hôm trước
           </Link>
           {picked && (
-            <Link href="/hom-nay" className="text-sm font-medium">
+            <Link href="/hom-nay" className="inline-flex min-h-11 items-center font-medium">
               Về hôm nay
             </Link>
           )}
           <Link
             href={`/hom-nay?d=${shiftDay(data.month, data.day, 1)}`}
-            className="inline-flex items-center gap-1.5 text-sm font-medium"
+            className="inline-flex min-h-11 items-center gap-1.5 font-medium"
           >
             Hôm sau <ArrowRight className="size-4" aria-hidden />
           </Link>

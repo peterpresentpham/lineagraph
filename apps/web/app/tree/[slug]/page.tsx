@@ -19,7 +19,6 @@ export default async function TreePage({ params }: Props) {
   return (
     <>
       <PageHeader
-        eyebrow="Khám phá"
         title={name ? `Cây gia phả của ${name}` : "Cây gia phả"}
         description="Mỗi hàng là một đời: cha mẹ, ông bà ở trên, con cháu ở dưới."
         className="mb-8"

@@ -28,12 +28,11 @@ type SectionSkeletonProps = {
   children: ReactNode;
 };
 
-// Mirrors the real <Section>: a heading plus its divider, wrapping loading content for that section.
+// Mirrors the real <Section>: a heading wrapping loading content for that section.
 export function SectionSkeleton({ headingClassName = "w-28", children }: SectionSkeletonProps) {
   return (
     <section className="mt-section">
-      <Skeleton className={cn("h-6", headingClassName)} />
-      <Skeleton className="mb-4 mt-2 h-px w-full" />
+      <Skeleton className={cn("mb-5 h-7", headingClassName)} />
       {children}
     </section>
   );
@@ -74,5 +73,29 @@ export function RowsSkeleton({ count, itemClassName = "h-16", className }: RowsS
         <Skeleton key={i} className={cn("rounded-xl", itemClassName)} />
       ))}
     </div>
+  );
+}
+
+// Mirrors <DetailPage>: title, dates and summary, then sections with the facts at the side.
+export function DetailSkeleton() {
+  return (
+    <>
+      <Skeleton className="h-5 w-48" />
+      <div className="mt-6 border-b pb-8">
+        <Skeleton className="h-14 w-full max-w-md" />
+        <Skeleton className="mt-4 h-6 w-56" />
+        <Skeleton className="mt-6 h-5 w-full max-w-2xl" />
+        <Skeleton className="mt-2 h-5 w-2/3 max-w-xl" />
+      </div>
+      <div className="mt-8 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="lg:order-last">
+          <RowsSkeleton count={5} itemClassName="h-6" />
+        </div>
+        <div>
+          <Skeleton className="h-7 w-32" />
+          <Skeleton className="mt-5 h-64" />
+        </div>
+      </div>
+    </>
   );
 }

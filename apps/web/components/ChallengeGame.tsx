@@ -13,6 +13,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { cn } from "@lineagraph/ui";
+import { order } from "@/lib/motion";
 import { PUBLIC_API_URL } from "@/lib/site";
 import {
   rating,
@@ -153,24 +154,22 @@ export function ChallengeGame({ initial }: Props) {
 
   return (
     <div className="mt-8">
-      <section className="bg-ink relative overflow-hidden rounded-3xl p-6 shadow-lg sm:p-8">
+      <section className="on-lacquer rounded-2xl p-6 sm:p-8">
         <div className="relative grid items-center gap-4 md:grid-cols-[1fr_auto_1fr]">
           <PersonPill label="Điểm xuất phát" node={challenge.a} />
-          <div className="text-gold-300 flex flex-col items-center gap-1 text-center">
+          <div className="text-lacquer-accent flex flex-col items-center gap-1 text-center">
             <ArrowRight className="size-7 max-md:rotate-90" aria-hidden />
-            <span className="text-xs font-semibold uppercase tracking-[0.16em]">
-              ngắn nhất {challenge.par} bước
-            </span>
+            <span className="text-sm font-medium">Ngắn nhất {challenge.par} bước</span>
           </div>
           <PersonPill label="Cần tới" node={challenge.b} />
         </div>
-        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/15 pt-4 text-sm">
-          <span className="text-night-200">
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-4 text-sm">
+          <span className="text-muted-foreground">
             Đã đi: <b className="text-white">{steps}</b> bước
           </span>
-          {hints > 0 && <span className="text-night-200">Gợi ý: {hints}</span>}
+          {hints > 0 && <span className="text-muted-foreground">Gợi ý: {hints}</span>}
           {isDaily && streak > 0 && (
-            <span className="text-gold-300 inline-flex items-center gap-1.5">
+            <span className="text-lacquer-accent inline-flex items-center gap-1.5">
               <Flame className="size-4" aria-hidden /> {streak} ngày liên tiếp
             </span>
           )}
@@ -204,14 +203,22 @@ export function ChallengeGame({ initial }: Props) {
 
       {finished && result ? (
         <section className="surface mt-8 p-6 text-center sm:p-8" aria-live="polite">
-          <div className="text-gold text-4xl" aria-hidden>
-            {"★".repeat(result.stars)}
-            <span className="opacity-30">{"★".repeat(3 - result.stars)}</span>
+          <div className="text-highlight text-4xl" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <span
+                key={i}
+                data-reveal="pop"
+                style={order(i)}
+                className={cn("inline-block px-1", i >= result.stars && "opacity-30")}
+              >
+                ★
+              </span>
+            ))}
           </div>
           <h2 className="mt-2 font-serif text-3xl font-semibold">{result.label}</h2>
           <p className="text-muted-foreground mt-2">
             Bạn nối {challenge.a.name} với {challenge.b.name} trong <b>{steps}</b> bước
-            {steps > challenge.par ? `, đường ngắn nhất là ${challenge.par}` : ""}.
+            {steps > challenge.par ? `, đường Ngắn nhất là ${challenge.par}` : ""}.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <ActionButton onClick={share} primary>
@@ -227,7 +234,7 @@ export function ChallengeGame({ initial }: Props) {
             </ActionButton>
             {steps > challenge.par && !solution && (
               <ActionButton onClick={reveal} disabled={busy}>
-                <Lightbulb className="size-4" aria-hidden /> Xem đường ngắn nhất
+                <Lightbulb className="size-4" aria-hidden /> Xem đường Ngắn nhất
               </ActionButton>
             )}
           </div>
@@ -272,17 +279,17 @@ export function ChallengeGame({ initial }: Props) {
             </p>
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {neighbors.map((n) => {
+              {neighbors.map((n, i) => {
                 const seen = visited.has(n.node.id);
                 return (
-                  <li key={n.node.id}>
+                  <li key={n.node.id} data-reveal style={order(i)}>
                     <button
                       type="button"
                       disabled={seen}
                       onClick={() => choose(n)}
                       className={cn(
                         "surface-interactive w-full p-4 text-left disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0",
-                        hint === n.node.id && "ring-gold-500 ring-2",
+                        hint === n.node.id && "ring-highlight ring-2",
                       )}
                     >
                       <span className="text-muted-foreground block text-xs">
@@ -322,7 +329,7 @@ type PillProps = { label: string; node: NodeRef };
 function PersonPill({ label, node }: PillProps) {
   return (
     <div className="text-center md:text-left">
-      <p className="text-gold-300 text-xs font-semibold uppercase tracking-[0.16em]">{label}</p>
+      <p className="text-lacquer-accent text-sm font-medium">{label}</p>
       <Link
         href={`/person/${node.slug}`}
         className="mt-1 block font-serif text-3xl font-semibold leading-tight text-white no-underline hover:underline"
@@ -337,7 +344,7 @@ type PathItemProps = { node: NodeRef; via?: string; first?: boolean; last?: bool
 
 function PathItem({ node, via, first, last }: PathItemProps) {
   return (
-    <li className="flex gap-4">
+    <li className="flex gap-4" data-reveal>
       <div className="flex flex-col items-center">
         <span
           className={cn(
@@ -372,10 +379,10 @@ function GhostButton({ children, onClick, disabled, light }: ButtonProps) {
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+        "inline-flex h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
         light
           ? "text-foreground hover:bg-muted"
-          : "hover:border-gold-300 hover:text-gold-300 border-white/25 text-white",
+          : "hover:border-lacquer-accent hover:text-lacquer-accent border-white/25 text-white",
       )}
     >
       {children}
@@ -390,8 +397,8 @@ function ActionButton({ children, onClick, disabled, primary }: ButtonProps) {
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold transition-transform hover:scale-[1.02] disabled:opacity-50",
-        primary ? "bg-brand-gradient shadow-brand text-white" : "bg-muted text-foreground border",
+        "inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold disabled:opacity-50",
+        primary ? "bg-primary text-primary-foreground" : "bg-muted text-foreground border",
       )}
     >
       {children}

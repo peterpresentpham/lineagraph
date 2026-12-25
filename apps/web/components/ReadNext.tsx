@@ -1,40 +1,32 @@
 import Link from "next/link";
-import {
-  ArrowLeft,
-  ArrowRight,
-  GitFork,
-  History,
-  Landmark,
-  Network,
-  Swords,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, History, Landmark, Swords, Users } from "lucide-react";
 import { Section } from "@/components/Section";
 import { apiGet, getLabels } from "@/lib/api";
-import { centuryLabel, centuryOf, lifeSpan } from "@/lib/labels";
-import type { DateValue, NodeRelation, ReadNextData, ReadRef } from "@/lib/types";
+import { yearSpan } from "@/lib/labels";
+import type { NodeRelation, ReadNextData, ReadRef } from "@/lib/types";
 
 type Props = {
   slug: string;
   kind: "person" | "polity" | "event";
   /** The subject's own relationships, read for who comes before and after it. */
   relations?: NodeRelation[];
-  /** Start of the subject's life or existence, for the link to its century on the timeline. */
-  start?: DateValue | null;
 };
 
 // Relationship types that say who came before or after, as seen from the subject's page.
 const NEXT_TYPES = new Set(["predecessor_of", "succeeded_by"]);
 const PREVIOUS_TYPES = new Set(["successor_of", "succeeds"]);
 
+export const isSuccession = (r: NodeRelation) =>
+  NEXT_TYPES.has(r.type) || PREVIOUS_TYPES.has(r.type);
+
 const kindIcon = { person: Users, polity: Landmark, event: Swords } as const;
 const kindHref = { person: "person", polity: "polity", event: "event" } as const;
 
 const spanOf = (r: ReadRef) =>
-  r.kind === "event" ? (r.start?.label ?? "") : lifeSpan(r.start, r.end);
+  r.kind === "event" ? (r.start?.label ?? "") : yearSpan(r.start, r.end);
 
 /** "Đọc tiếp": where to go from this page, so one visit can turn into several. */
-export async function ReadNext({ slug, kind, relations = [], start }: Props) {
+export async function ReadNext({ slug, kind, relations = [] }: Props) {
   const [data, offices] = await Promise.all([
     apiGet<ReadNextData>(`/nodes/${slug}/read-next`).catch(() => null),
     getLabels("office_type").catch(() => ({}) as Record<string, string>),
@@ -43,13 +35,17 @@ export async function ReadNext({ slug, kind, relations = [], start }: Props) {
   const predecessors = relations.filter((r) => PREVIOUS_TYPES.has(r.type));
   const contemporaries = data?.contemporaries ?? [];
   const samePolity = data?.samePolity ?? [];
-  const century = start ? centuryOf(start.year) : null;
+
+  // Nothing to suggest: no heading over an empty space.
+  if (successors.length + predecessors.length + contemporaries.length + samePolity.length === 0) {
+    return null;
+  }
 
   return (
-    <Section title="Đọc tiếp" description="Những trang nên xem tiếp sau trang này.">
+    <Section title="Đọc tiếp" id="doc-tiep">
       {(successors.length > 0 || predecessors.length > 0) && (
         <div className="grid gap-3 sm:grid-cols-2">
-          {predecessors.slice(0, 2).map((r) => (
+          {predecessors.map((r) => (
             <StepCard
               key={r.id}
               direction="back"
@@ -57,7 +53,7 @@ export async function ReadNext({ slug, kind, relations = [], start }: Props) {
               node={r.other}
             />
           ))}
-          {successors.slice(0, 2).map((r) => (
+          {successors.map((r) => (
             <StepCard
               key={r.id}
               direction="forward"
@@ -87,25 +83,6 @@ export async function ReadNext({ slug, kind, relations = [], start }: Props) {
           <RefGrid refs={contemporaries} withKind />
         </div>
       )}
-
-      <div className="mt-6 flex flex-wrap gap-3">
-        {/* Events are not part of the relationship graph. */}
-        {kind !== "event" && (
-          <ActionLink href={`/graph?node=${encodeURIComponent(slug)}`} icon={Network}>
-            {kind === "polity" ? "Xem sơ đồ chính thể" : "Xem sơ đồ quan hệ"}
-          </ActionLink>
-        )}
-        {kind === "person" && (
-          <ActionLink href={`/tree/${encodeURIComponent(slug)}`} icon={GitFork}>
-            Xem cây gia phả
-          </ActionLink>
-        )}
-        {century !== null && (
-          <ActionLink href={`/timeline?c=${century}`} icon={History}>
-            Xem {centuryLabel(century)} trên dòng thời gian
-          </ActionLink>
-        )}
-      </div>
     </Section>
   );
 }
@@ -124,9 +101,7 @@ function StepCard({ direction, label, node }: StepCardProps) {
       className="surface-interactive group flex items-center justify-between gap-3 p-4 no-underline"
     >
       <span className={direction === "back" ? "order-2 text-right" : ""}>
-        <span className="text-muted-foreground block text-xs font-semibold uppercase tracking-wider">
-          {label}
-        </span>
+        <span className="text-muted-foreground block text-sm">{label}</span>
         <span className="text-foreground block font-serif text-lg font-semibold">{node.name}</span>
       </span>
       <Arrow
@@ -146,7 +121,7 @@ type RefGridProps = {
 
 function RefGrid({ refs, withKind, note }: RefGridProps) {
   return (
-    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid grid-cols-2 gap-2 xl:grid-cols-3">
       {refs.map((r) => {
         const Icon = kindIcon[r.kind];
         const span = spanOf(r);
@@ -169,22 +144,5 @@ function RefGrid({ refs, withKind, note }: RefGridProps) {
         );
       })}
     </ul>
-  );
-}
-
-type ActionLinkProps = {
-  href: string;
-  icon: typeof Network;
-  children: React.ReactNode;
-};
-
-function ActionLink({ href, icon: Icon, children }: ActionLinkProps) {
-  return (
-    <Link
-      href={href}
-      className="bg-card hover:bg-muted text-foreground inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium no-underline transition-colors"
-    >
-      <Icon className="size-4" aria-hidden /> {children}
-    </Link>
   );
 }

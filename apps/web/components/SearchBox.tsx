@@ -3,18 +3,37 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
+import { Button, cn } from "@lineagraph/ui";
 import { PUBLIC_API_URL } from "@/lib/site";
 import type { SearchResult } from "@/lib/types";
 import { searchKindLabels } from "@/lib/labels";
 
 const MAX_OPTIONS = 6;
 
-// The search field of the site header: an ARIA combobox that suggests matches as you type. Enter
+type Props = {
+  /** "lg" is the main field of the home and search pages. */
+  size?: "md" | "lg";
+  defaultValue?: string;
+  placeholder?: string;
+  autoFocus?: boolean;
+  /** Press "/" anywhere on the page to jump here. */
+  shortcut?: boolean;
+};
+
+// The search field of the site: an ARIA combobox that suggests matches as you type. Enter
 // with no option highlighted still submits the plain form, which lists every result.
-export function SearchBox() {
+export function SearchBox({
+  size = "md",
+  defaultValue = "",
+  placeholder = "Tìm nhân vật, triều đại, năm...",
+  autoFocus,
+  shortcut,
+}: Props) {
+  const large = size === "lg";
+  const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const router = useRouter();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(defaultValue);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -46,6 +65,25 @@ export function SearchBox() {
     };
   }, [q]);
 
+  useEffect(() => {
+    if (autoFocus) input.current?.focus();
+  }, [autoFocus]);
+
+  useEffect(() => {
+    if (!shortcut) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement;
+      if (target.closest("input, textarea, select, [contenteditable]")) return;
+      // Hidden on narrow screens, where focusing it would do nothing.
+      if (!input.current?.offsetParent) return;
+      e.preventDefault();
+      input.current.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [shortcut]);
+
   const shown = results.slice(0, MAX_OPTIONS);
   const expanded = open && shown.length > 0;
   const go = (r: SearchResult) => {
@@ -74,8 +112,17 @@ export function SearchBox() {
     <form action="/search" className="relative w-full">
       <label className="relative block">
         <span className="sr-only">Tìm nhân vật, chính thể hoặc sự kiện</span>
-        <Search className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2" />
+        <Search
+          className={cn(
+            "pointer-events-none absolute top-1/2 -translate-y-1/2",
+            large
+              ? "text-popover-foreground/65 left-4 size-5"
+              : "text-muted-foreground left-3 size-4",
+          )}
+          aria-hidden
+        />
         <input
+          ref={input}
           name="q"
           type="search"
           role="combobox"
@@ -92,17 +139,28 @@ export function SearchBox() {
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
-          placeholder="Tìm nhân vật, triều đại, năm..."
-          className="border-input bg-muted/60 placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:ring-ring/25 h-10 w-full rounded-xl border pl-9 pr-3 text-sm outline-none transition focus:ring-4"
+          placeholder={shortcut ? "Tìm kiếm (phím /)" : placeholder}
+          className={cn(
+            "border-input focus:border-ring focus:ring-ring/25 w-full rounded-lg border outline-none transition focus:ring-4",
+            // The large one also sits on the lacquer hero, so it takes the page's own (popover) colours.
+            large
+              ? "bg-popover text-popover-foreground placeholder:text-popover-foreground/65 h-14 pl-12 pr-24 text-base"
+              : "bg-card text-foreground placeholder:text-muted-foreground h-10 pl-9 pr-3 text-base lg:text-sm",
+          )}
         />
       </label>
+      {large && (
+        <Button type="submit" className="absolute right-2 top-2 h-10 px-5">
+          Tìm
+        </Button>
+      )}
       {expanded && (
         <ul
           id={`${id}-list`}
           role="listbox"
           aria-label="Gợi ý"
           onMouseDown={(e) => e.preventDefault()}
-          className="bg-popover absolute right-0 z-40 mt-1.5 w-full min-w-72 overflow-hidden rounded-xl border shadow-lg"
+          className="bg-popover text-popover-foreground absolute right-0 z-40 mt-1.5 w-full min-w-72 overflow-hidden rounded-xl border shadow-lg"
         >
           {shown.map((r, i) => (
             <li
@@ -111,12 +169,10 @@ export function SearchBox() {
               role="option"
               aria-selected={i === active}
               onClick={() => go(r)}
-              className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm ${i === active ? "bg-muted" : "hover:bg-muted"}`}
+              className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm ${i === active ? "bg-accent text-accent-foreground" : "hover:bg-accent hover:text-accent-foreground"}`}
             >
               {r.name}
-              <span className="text-muted-foreground shrink-0 text-xs">
-                {searchKindLabels[r.kind]}
-              </span>
+              <span className="shrink-0 text-xs opacity-75">{searchKindLabels[r.kind]}</span>
             </li>
           ))}
         </ul>

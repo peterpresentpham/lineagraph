@@ -3,7 +3,7 @@ import { getStats, listRecentChanges, runConsistencyCheck } from "@lineagraph/co
 import { handle, intQuery } from "../http.js";
 import { requireAdmin } from "../middleware/auth.js";
 
-// Admin dashboard numbers. The consistency report (section 7.6) is computed on demand by
+// Admin dashboard numbers. The consistency report (docs/design.md, section 5) is computed on demand by
 // runConsistencyCheck in @lineagraph/core; no background job.
 export const opsRouter = Router();
 opsRouter.use("/stats", requireAdmin);

@@ -2,17 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
+import { THEME_STORAGE_KEY } from "../lib/theme-script";
 import { Button } from "./ui/button";
 
 type Theme = "system" | "light" | "dark";
 
-const STORAGE_KEY = "lineagraph.theme";
 const order: Theme[] = ["system", "light", "dark"];
 const labels: Record<Theme, string> = { system: "Theo hệ thống", light: "Sáng", dark: "Tối" };
 const icons = { system: Monitor, light: Sun, dark: Moon };
-
-// Inline this in <head> (before first paint) so the saved theme applies without a flash.
-export const themeInitScript = `try{var t=localStorage.getItem("${STORAGE_KEY}");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
 
 function apply(theme: Theme) {
   const root = document.documentElement;
@@ -28,7 +25,7 @@ export function ThemeToggle({ className }: Props) {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === "light" || saved === "dark") setTheme(saved);
     } catch {
       // Storage can be blocked (private mode); the toggle still works for this visit.
@@ -40,8 +37,8 @@ export function ThemeToggle({ className }: Props) {
     setTheme(value);
     apply(value);
     try {
-      if (value === "system") localStorage.removeItem(STORAGE_KEY);
-      else localStorage.setItem(STORAGE_KEY, value);
+      if (value === "system") localStorage.removeItem(THEME_STORAGE_KEY);
+      else localStorage.setItem(THEME_STORAGE_KEY, value);
     } catch {
       // ignore
     }

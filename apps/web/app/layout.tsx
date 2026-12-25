@@ -1,5 +1,7 @@
+import { MotionObserver } from "@/components/MotionObserver";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { motionInitScript } from "@/lib/motion";
 import { SITE_URL } from "@/lib/site";
 import { themeInitScript } from "@lineagraph/ui";
 import type { Metadata, Viewport } from "next";
@@ -39,7 +41,7 @@ export default function RootLayout({ children }: Props) {
   return (
     <html lang="vi" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript + ";" + motionInitScript }} />
       </head>
       <body>
         <a
@@ -48,10 +50,7 @@ export default function RootLayout({ children }: Props) {
         >
           Bỏ qua, tới nội dung chính
         </a>
-        <div
-          className="bg-brand-gradient fixed inset-x-0 top-0 z-50 h-0.5 print:hidden"
-          aria-hidden
-        />
+        <MotionObserver />
         <div className="flex min-h-screen flex-col">
           <SiteHeader />
           <main id="main" className="container-page flex-1 py-8 md:py-12">

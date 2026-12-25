@@ -20,7 +20,10 @@ export function FamilyTreeList({ id, tree }: Props) {
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {people.map(({ person, parents, spouses }) => (
               <li key={person.id} className="surface min-w-0 break-words p-3 text-sm">
-                <Link href={`/person/${person.slug}`} className="font-semibold">
+                <Link
+                  href={`/person/${person.slug}`}
+                  className="text-foreground py-1 text-base font-semibold"
+                >
                   {person.name}
                 </Link>
                 {person.id === tree.rootId && (

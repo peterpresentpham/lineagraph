@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { FamilyTreeExplorer } from "@/components/FamilyTreeExplorer";
 import { PageHeader } from "@/components/PageHeader";
+import { StarterLinks } from "@/components/StarterLinks";
+
+// The starting people come from the API, which is not running while the site is built.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Cây gia phả",
@@ -13,12 +17,12 @@ export default function TreeIndexPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Khám phá"
         title="Cây gia phả"
         description="Mỗi hàng là một đời: cha mẹ, ông bà ở trên, con cháu ở dưới."
         className="mb-8"
       />
       <FamilyTreeExplorer />
+      <StarterLinks hrefFor={(slug) => `/tree/${encodeURIComponent(slug)}`} />
     </>
   );
 }

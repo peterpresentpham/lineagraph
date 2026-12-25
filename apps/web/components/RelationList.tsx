@@ -8,11 +8,11 @@ import type { NodeRelation } from "@/lib/types";
 
 type RelationListProps = { relations: NodeRelation[] };
 
-const INITIAL_COUNT = 4;
+const INITIAL_COUNT = 6;
 
 // Relationships of one person or polity, grouped by category and read from its point of view.
 // Starts collapsed to a handful of items so a person with a long record doesn't push the rest
-// of the page down; "Tải thêm" reveals the remainder in place.
+// of the page down; the button reveals the remainder in place.
 export function RelationList({ relations }: RelationListProps) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? relations : relations.slice(0, INITIAL_COUNT);
@@ -24,7 +24,7 @@ export function RelationList({ relations }: RelationListProps) {
     <div className="flex flex-col gap-5">
       {[...groups.entries()].map(([category, items]) => (
         <div key={category}>
-          <h3 className="eyebrow !text-muted-foreground mb-3">
+          <h3 className="text-muted-foreground mb-3 font-sans text-sm font-normal">
             {categoryLabels[category] ?? category}
           </h3>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -34,7 +34,7 @@ export function RelationList({ relations }: RelationListProps) {
                 href={`/${r.other.kind}/${r.other.slug}`}
                 className="surface-interactive block px-4 py-3"
               >
-                <div className="text-muted-foreground text-xs">
+                <div className="text-muted-foreground text-sm">
                   {r.typeLabel}
                   {r.variant && variantLabels[r.variant] ? ` (${variantLabels[r.variant]})` : ""}
                 </div>
@@ -69,7 +69,7 @@ export function RelationList({ relations }: RelationListProps) {
           className="self-start"
           onClick={() => setExpanded(true)}
         >
-          Tải thêm ({hidden})
+          Hiện thêm {hidden} quan hệ
         </Button>
       )}
     </div>

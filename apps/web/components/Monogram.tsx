@@ -7,30 +7,36 @@ const tones = [
 ] as const;
 
 const sizes = {
-  sm: "size-10 rounded-xl text-base",
-  md: "size-12 rounded-xl text-lg",
-  lg: "size-20 rounded-3xl text-4xl",
+  sm: "size-10 rounded-md text-sm",
+  md: "size-12 rounded-lg text-base",
+  lg: "size-20 rounded-xl text-4xl",
 } as const;
 
 type Props = { name: string; seed?: string; size?: keyof typeof sizes; className?: string };
 
-// Initial-letter avatar. The tone is derived from `seed` so the same entity keeps its colour.
+// Avatar with the initials of the last two words: Vietnamese names share the family name and often
+// the last word too (Lê Thái Tông, Lê Thánh Tông), so one letter would repeat all over a list. The tone is derived from `seed` so the same entity keeps its colour.
 export function Monogram({ name, seed = name, size = "md", className }: Props) {
-  const lastWord = name.trim().split(/\s+/).at(-1) ?? "";
-  const initial = lastWord.charAt(0).toLocaleUpperCase("vi") || "?";
+  const initials =
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(-2)
+      .map((word) => word.charAt(0).toLocaleUpperCase("vi"))
+      .join("") || "?";
   let hash = 0;
   for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return (
     <span
       aria-hidden
       className={cn(
-        "grid shrink-0 place-items-center font-serif font-semibold",
+        "grid shrink-0 place-items-center font-serif font-semibold transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110",
         tones[hash % tones.length],
         sizes[size],
         className,
       )}
     >
-      {initial}
+      {initials}
     </span>
   );
 }

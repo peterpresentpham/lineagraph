@@ -1,159 +1,171 @@
-# Thiết kế UI và kiến trúc service — Sử Phả
+# Service, trang và API
 
-> Ngày lập: 2026-10-03. Tiếp theo [`design.md`](design.md) mục 9 (giao diện) và mục 10 (kiến trúc).
-> Tài liệu gốc đề xuất một Next.js gộp chung khám phá + học + quản trị (`apps/web`). Tài liệu này **tách app quản trị ra riêng** theo quyết định của người làm, và liệt kê cụ thể các trang cho từng phần. Chưa có code — đây là đề xuất thiết kế.
+## 1. Các phần
 
----
+| Phần            | Công nghệ         | Vai trò                                                            |
+| --------------- | ----------------- | ------------------------------------------------------------------ |
+| `apps/api`      | Express, zod      | REST API duy nhất, dùng chung cho web và admin                     |
+| `apps/web`      | Next.js           | Trang công khai, chỉ đọc, không có tài khoản người dùng            |
+| `apps/admin`    | Vite, React       | Trang quản trị, luôn cần đăng nhập                                 |
+| `packages/core` | Drizzle, Postgres | Schema, migration, dịch vụ, thuật toán quan hệ                     |
+| `packages/ui`   | React, Tailwind   | Theme, component, sơ đồ. Không import gì của Next hay react-router |
 
-## 1. Kiến trúc service
+Không có worker hay cron: mọi việc chạy ngay trong API. Các script chạy tay nằm trong `packages/core/src/scripts/`.
 
-3 phần: backend, app user (chỉ xem), app admin (thêm/sửa/xoá). Không có worker hay cron job: mọi nghiệp vụ (kiểm tra nhất quán, sinh câu hỏi, cập nhật bảng dẫn xuất) chạy trong API. Chỉ nhập Wikidata là script chạy tay (dòng cuối bảng):
+**Cache:** web giữ dữ liệu 60 giây; khi API lỗi, web dùng lại câu trả lời gần nhất của trang đó nếu có. API giữ đồ thị dùng để tìm đường 30 giây và xoá ngay khi có thao tác ghi.
 
-| Service                      | Vai trò                                                                                                                                                   | Ai dùng                                           | Công nghệ                                    | Ghi chú                                                                                                                                                                                                  |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **backend (api)**            | Một REST API duy nhất, chia theo module (xem mục 4). Phục vụ cả app user và app admin — admin không có API riêng, chỉ có thêm quyền và endpoint ghi/duyệt | Cả hai app gọi vào                                | Hono/Express + zod như mục 10.2 tài liệu gốc |                                                                                                                                                                                                          |
-| **app user**                 | Đọc là chính: khám phá đồ thị, tra cứu, học/ôn tập                                                                                                        | Người dùng cuối (ban đầu là bạn, sau mở rộng)     | **Next.js**                                  | Public, cần SEO cho trang nhân vật/triều đại (index được trên Google) và tốc độ tải lần đầu — cần SSR/SSG                                                                                                |
-| **app admin**                | Ghi là chính: thêm, sửa, xoá dữ liệu, duyệt, quản lý danh mục, xem báo cáo                                                                                | Các admin (đăng nhập, cùng quyền)                 | **React thường (Vite + React)**              | Luôn sau đăng nhập, không cần SEO/SSR — SPA đơn giản, build/dev nhanh hơn Next cho giao diện CRUD/bảng                                                                                                   |
-| **scripts** (`apps/scripts`) | Nhập hàng loạt Wikidata, việc duy nhất không nên chạy trong request vì gọi dịch vụ ngoài và có thể chạy hàng phút                                         | Bạn tự chạy tay: `pnpm import:wikidata [--apply]` | TypeScript + tsx                             | Không phải service: không hàng đợi, không cron, không tiến trình nền, API không kích hoạt nó. Mặc định dry-run, có `--apply` mới ghi. Sao lưu dùng `pg_dump` hoặc backup của nơi host DB, không cần code |
+## 2. Trang web
 
-**Vì sao 2 app dùng 2 framework khác nhau (không cả hai đều Next):** app user cần SSR/SSG để trang nội dung công khai được index; app admin không ai cần index, luôn đứng sau đăng nhập, nên một SPA React thuần (Vite) đơn giản và nhanh hơn để làm CRUD/bảng/form. Đánh đổi: package UI dùng chung (`packages/ui`, xem mục 10.1 tài liệu gốc) phải là **React thuần, không dùng API riêng của Next** (`next/link`, `next/image`...) để còn tái dùng được ở admin; phần nào cần API của Next thì wrap thêm ở tầng app user, không đưa vào package chung.
+| Đường dẫn                                                             | Nội dung                                                            |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `/`                                                                   | Tìm kiếm, tìm quan hệ nhanh, chính thể, nhân vật và sự kiện nổi bật |
+| `/persons`, `/person/[slug]`                                          | Danh sách và trang nhân vật                                         |
+| `/polities`, `/polity/[slug]`                                         | Danh sách và trang chính thể                                        |
+| `/events`, `/event/[slug]`                                            | Sự kiện theo thế kỷ và trang sự kiện                                |
+| `/timeline`                                                           | Dòng thời gian theo thế kỷ                                          |
+| `/relations?a=&b=`                                                    | Hai người (hoặc chính thể) có quan hệ gì                            |
+| `/tree`, `/tree/[slug]`                                               | Cây gia phả của một nhân vật                                        |
+| `/graph?node=`                                                        | Sơ đồ quan hệ quanh một nhân vật hoặc chính thể                     |
+| `/search?q=`                                                          | Tìm theo mọi tên, không cần dấu; gõ một năm thì liệt kê mục năm đó  |
+| `/thu-thach`, `/hom-nay`, `/ngau-nhien`                               | Thử thách, ngày này trong lịch sử, mở một mục ngẫu nhiên            |
+| `/nguon`, `/gioi-thieu`, `/bao-loi`, `/quyen-rieng-tu`, `/dieu-khoan` | Thư mục nguồn và các trang thông tin                                |
 
-**Vì sao tách admin khỏi app user** (khác với đề xuất gộp ban đầu):
+`/search`, `/relations`, `/graph`, `/tree` đặt `noindex` và không có trong sitemap.
 
-- Mô hình truy cập khác hẳn: user là public/anonymous, admin luôn cần đăng nhập — tách app giúp không phải canh "route nào cần auth" trong một app.
-- User app cần tối ưu cho người đọc (SEO, tải nhanh, cache công khai); admin app ngược lại là công cụ nội bộ, ưu tiên tốc độ làm việc (bảng, form, bulk action) hơn là giao diện đẹp.
-- Deploy/scale độc lập: admin có thể chỉ chạy khi cần, không ảnh hưởng uptime của app user.
-- Đánh đổi: hai codebase Next.js nghĩa là nhân đôi phần cấu hình/design system — giảm bằng cách dùng chung `packages/core`, `packages/graph-view`, `packages/provenance` như mục 10.1 tài liệu gốc đã định.
+## 3. Trang admin
 
----
+| Đường dẫn                          | Nội dung                                                               |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `/`                                | Tổng quan: việc cần làm, thay đổi gần đây, khôi phục mục vừa xoá       |
+| `/persons`, `/polities`, `/events` | Danh sách có bộ lọc; trang chi tiết gồm quan hệ, chức vụ, nguồn, sơ đồ |
+| `/places`                          | Địa điểm                                                               |
+| `/links`                           | Mọi quan hệ và chức vụ                                                 |
+| `/sources`                         | Nguồn tư liệu                                                          |
+| `/quality`                         | Chất lượng dữ liệu                                                     |
+| `/settings`                        | Loại quan hệ và các danh mục                                           |
 
-## 2. Trang cho app user
+Phím tắt: `Ctrl/⌘+K` tìm nhanh, `Ctrl/⌘+S` lưu. Rời trang khi chưa lưu sẽ có cảnh báo.
 
-Dựa theo mục 8, 9.1, 7.7.7 của tài liệu gốc. Cột "MVP" đánh dấu theo phạm vi mục 14.1.
+**Phiên đăng nhập** dài 30 phút và tự gia hạn khi đang làm việc. Đăng xuất kết thúc mọi phiên của tài khoản trên mọi thiết bị. Không có đăng ký công khai: tạo tài khoản bằng `pnpm db:create-admin`. Mọi admin cùng quyền.
 
-| #   | Trang                               | Route gợi ý                                               | Nội dung chính                                                                                                                                                                                                                                                                                                                                                                             | MVP?                                                                       |
-| --- | ----------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| 1   | Trang chủ / Khám phá đồ thị         | `/` hoặc `/explore`                                       | Chọn một nhân vật/triều đại làm tâm, hiển thị lân cận độ sâu 1–2, bấm để mở rộng (mục 9.1.1)                                                                                                                                                                                                                                                                                               | Có                                                                         |
-| 2   | Tìm mối liên hệ (chức năng cốt lõi) | `/relations?a=&b=`                                        | Hai ô chọn người + nút đổi chỗ, kết luận lớn, nhãn hai hướng, đồ thị mini, nguồn, độ chắc chắn, mục "quan hệ khác" (đặc tả đầy đủ mục 7.7)                                                                                                                                                                                                                                                 | **Có — ưu tiên cao nhất**                                                  |
-| 3   | Trang nhân vật                      | `/person/[slug]`                                          | Tên và các tên khác, tóm tắt, quan hệ, nhiệm kỳ, sự kiện, bảng nguồn + độ tin cậy từng dữ kiện, cờ `historicity` nếu bán huyền thoại                                                                                                                                                                                                                                                       | Có                                                                         |
-| 4   | Trang chính thể/triều đại           | `/polity/[slug]`                                          | Hai khu: chuỗi vua (sovereign) và triều thần/tướng lĩnh; quan hệ với triều trước/sau/song song (mục 5.11.C)                                                                                                                                                                                                                                                                                | Có                                                                         |
-| 5   | Sơ đồ quan hệ                       | `/graph?node=<slug>` | Chọn một nhân vật hoặc chính thể làm trung tâm; sơ đồ (React Flow) hiện tối đa 40 nút, gần và huyết thống trước. Nút có "+N" là còn N liên kết chưa hiện: bấm để tải thêm, hoặc bấm "Tải thêm". Biểu tượng ◎ đổi trung tâm (có đường dẫn breadcrumb để quay lại). Chọn số bước 1–3, lọc theo loại quan hệ, bật/tắt quan hệ tranh cãi. Trang chính thể có thêm sơ đồ riêng của cả triều đại | Có                                                                         |
-| 5b  | Cây gia phả | `/tree`, `/tree/[slug]` | Gia đình của một nhân vật, mỗi hàng là một đời (mặc định 3 đời trên, 3 đời dưới, tối đa 100 người). Vợ chồng đứng cạnh nhau; mỗi nhóm con nối với điểm nối của cha mẹ. Cha mẹ có con chung nhưng chưa ghi là vợ chồng có nét riêng. Có chú giải và danh sách dạng chữ theo đời, dùng cho điện thoại và trình đọc màn hình. Ở `/tree`, chọn một nhân vật (không chọn được chính thể) để mở cây; chọn số đời trên và dưới từ 0 đến 6. Có link ở menu, mục "Gia đình" và "Đọc tiếp" của trang nhân vật. Hai trang đặt `noindex`, `robots.txt` không chặn và sitemap không chứa | Có |
-| 6   | Dòng thời gian                      | `/timeline`                                               | Triều đại là thanh ngang, nhân vật là điểm/đoạn, vùng mờ thể hiện độ không chắc chắn, phân biệt chuỗi vua với chức vụ khác, vẽ được triều song song (mục 9.1.3, 5.11.C)                                                                                                                                                                                                                    | Có (bản cơ bản)                                                            |
-| 7   | Tìm kiếm                            | `/search?q=`                                              | Khớp mọi tên (húy, tự, miếu hiệu, thụy hiệu, niên hiệu), không dấu, lọc theo loại/bộ sưu tập                                                                                                                                                                                                                                                                                               | Có                                                                         |
-| 8   | Trang sự kiện                       | `/event/[slug]`                                           | Loại sự kiện, thời gian, địa danh, người tham gia + vai trò                                                                                                                                                                                                                                                                                                                                | Sau MVP (mục 2.3 loại trừ event ở bản đầu, nhưng mục 14.1 cho phép bỏ qua) |
-| 9   | Trang nguồn                         | `/source/[id]`                                            | Thông tin nguồn, danh sách dữ kiện trích dẫn từ nguồn này                                                                                                                                                                                                                                                                                                                                  | Có (tối thiểu: xem trong popup, không cần route riêng)                     |
-| 10  | Dashboard học tập                   | `/learn`                                                  | Thẻ cần ôn hôm nay, tiến độ tổng, lối vào lộ trình (mục 8)                                                                                                                                                                                                                                                                                                                                 | Có (cơ bản)                                                                |
-| 11  | Ôn tập (phiên học)                  | `/learn/review`                                           | Giao diện thẻ ôn ngắt quãng, trả lời, chỉ số dễ/khó (SM-2/FSRS)                                                                                                                                                                                                                                                                                                                            | Có                                                                         |
-| 12  | Lộ trình (curriculum)               | `/learn/path/[polity-slug]`                               | Cây mở khoá theo triều đại/nhân vật, unlock tuần tự hoặc tự do (mục 8.3)                                                                                                                                                                                                                                                                                                                   | Sau MVP (map đơn giản ở MVP)                                               |
-| 13  | Tiến độ                             | `/learn/progress`                                         | % nắm theo nhánh/triều đại, bản đồ nhiệt trên đồ thị (mục 8.4)                                                                                                                                                                                                                                                                                                                             | Sau MVP                                                                    |
-| 14  | Dữ kiện đang tranh cãi (công khai)  | `/disputed`                                               | Tổng hợp các chỗ nguồn mâu thuẫn, minh bạch cho người đọc (mục 11.3)                                                                                                                                                                                                                                                                                                                       | Sau MVP                                                                    |
-| 15  | Giới thiệu dự án                    | `/about`                                                  | Mục tiêu, nguyên tắc (nguồn + độ chắc chắn), cách đóng góp sau này                                                                                                                                                                                                                                                                                                                         | Tuỳ chọn                                                                   |
+## 4. API
 
-**Lưu ý UI chung:** chế độ danh sách thay thế cho mọi màn hình đồ thị (khả năng tiếp cận, mục 9.2), tải lân cận theo độ sâu chứ không vẽ toàn bộ đồ thị.
+Endpoint ghi cần header `Authorization: Bearer <token>`. Dạng lỗi ở [cuối mục này](#lỗi).
 
----
+### Đọc công khai
 
-## 3. Trang cho app admin
+| Endpoint                                                                                      | Trả về                                                  |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `GET /persons`, `/polities`, `/events`, `/places`                                             | Danh sách có tìm kiếm và phân trang (`limit`, `offset`) |
+| `GET /persons/:slug`, `/polities/:slug`, `/events/:id`, `/places/:id`                         | Chi tiết (`/events/:id` nhận cả slug)                   |
+| `GET /persons/:slug/ancestors`, `/persons/:slug/descendants`                                  | Tổ tiên, hậu duệ (`depth`)                              |
+| `GET /relations?a=&b=`                                                                        | Quan hệ giữa hai đối tượng (`includeDisputed`, `terms`) |
+| `GET /nodes/:slug/graph`, `POST /graph/expand`                                                | Sơ đồ quanh một nút và phần tải thêm                    |
+| `GET /polities/:slug/graph`                                                                   | Người giữ chức của một chính thể và gia đình họ         |
+| `GET /nodes/:slug/family-tree`                                                                | Cây gia phả                                             |
+| `GET /nodes/:slug/read-next`                                                                  | Gợi ý đọc tiếp                                          |
+| `GET /search`, `/search/related`, `/random`                                                   | Tìm kiếm, gợi ý theo năm hoặc gần đúng, mục ngẫu nhiên  |
+| `GET /timeline?century=`, `/timeline/centuries`                                               | Các mục của một thế kỷ, số mục mỗi thế kỷ               |
+| `GET /today`                                                                                  | Sự việc trong ngày (`month`, `day`)                     |
+| `GET /challenge/daily`, `/challenge/random`, `/challenge/neighbors/:slug`, `/challenge/route` | Thử thách                                               |
+| `GET /bibliography`, `/citations`                                                             | Thư mục nguồn, trích dẫn của một đối tượng              |
+| `GET /registries`, `/registries/:table`, `/relation-types`                                    | Danh mục                                                |
+| `GET /health`, `/health/live`                                                                 | Tình trạng API và database, chỉ API                     |
 
-Dựa theo mục 9.1.7, 11.2, 7.6 của tài liệu gốc — đây là phần mà tài liệu gốc mới gọi tên ("quản trị nội dung") mà chưa tách chi tiết.
+### Cần đăng nhập
 
-| #   | Trang                        | Route gợi ý                         | Nội dung chính                                                                                                                                                                                               | MVP?                                                    |
-| --- | ---------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| 1   | Đăng nhập                    | `/login`                            | Auth đơn giản cho các admin (tài khoản do bạn tạo, không có đăng ký công khai)                                                                                                                               | Có                                                      |
-| 2   | Dashboard                    | `/`                                 | Số lượng theo `review_state`, cảnh báo kiểm tra nhất quán mới nhất, việc cần làm                                                                                                                             | Có                                                      |
-| 3   | Danh sách + CRUD nhân vật    | `/persons`, `/persons/[id]`         | Tạo/sửa person, tên (nhiều dòng `kg.name`), ngày sinh/mất (nhiều dòng nếu nguồn mâu thuẫn), cờ `historicity`                                                                                                 | Có                                                      |
-| 4   | Danh sách + CRUD chính thể   | `/polities`, `/polities/[id]`       | Tạo/sửa polity, loại, thời gian, quan hệ với polity khác (`followed_by`, `split_from`...)                                                                                                                    | Có                                                      |
-| 5   | Danh sách + CRUD nhiệm kỳ    | `/tenures`, `/tenures/[id]`         | Gắn person–polity–office, niên hiệu (`tenure_era`), kế nhiệm (`tenure_succession`)                                                                                                                           | Có                                                      |
-| 6   | Quan hệ (và Loại quan hệ)    | `/relationships`, `/relation-types` | CRUD `kg.relation` giữa hai nút bất kỳ (nhân vật/chính thể), kèm `variant` (ruột/nuôi/kế…), nhãn, ghi chú, thời gian, cờ tranh cãi; quản lý danh mục loại quan hệ (cặp thuận/nghịch, đối xứng, cấm vòng lặp) | Có                                                      |
-| 7   | Quan hệ mềm (kg.relation)    | `/relations-admin`                  | CRUD quan hệ thầy–trò, đồng minh, đối thủ, phục vụ... theo `relation_type`                                                                                                                                   | Có                                                      |
-| 8   | Hàng chờ duyệt               | `/review-queue`                     | Lọc theo `review_state = proposed`, xem diff, approve/reject hàng loạt                                                                                                                                       | Có — vì "chỉ `approved` mới đưa vào học tập" (mục 11.2) |
-| 9   | Quản lý nguồn & trích dẫn    | `/sources`, `/citations`            | CRUD `kg.source`; gắn `kg.citation` vào bất kỳ dữ kiện; cảnh báo "trích dẫn mồ côi"                                                                                                                          | Có                                                      |
-| 10  | Quản lý danh mục (registry)  | `/registries/[table]`               | CRUD chung cho `relation_type`, `office_type`, `name_kind`, `succession_mode`, `polity_type`... — một UI generic dùng lại cho mọi bảng danh mục                                                              | Có (dù chỉ 1 bảng generic)                              |
-| 11  | Quản lý bộ sưu tập           | `/collections`                      | CRUD `kg.collection`, gán node vào bộ sưu tập                                                                                                                                                                | Sau MVP (MVP chỉ 1 bộ sưu tập)                          |
-| 12  | Báo cáo kiểm tra nhất quán   | `/consistency-report`               | Danh sách lỗi: chu trình tổ tiên, cha mẹ sinh sau con, nhiệm kỳ chồng lấn, dữ kiện thiếu nguồn (mục 7.6)                                                                                                     | Có                                                      |
-| 13  | Duyệt dữ liệu nhập hàng loạt | `/imports`                          | Dữ liệu do script `pnpm import:wikidata --apply` nhập vào ở trạng thái `proposed`; trang này chỉ xem kết quả và khử trùng lặp (mục 11.2). Không có nút chạy script                                           | Sau MVP (MVP nhập tay)                                  |
-| 14  | Quản lý câu hỏi sinh tự động | `/questions`                        | Xem/ẩn câu hỏi sinh từ đồ thị, gắn cờ "không sinh từ dữ kiện yếu" (mục 8.1)                                                                                                                                  | Sau MVP                                                 |
-| 15  | Tài khoản admin              | `/users`                            | Danh sách admin, thêm/xoá admin. Mọi admin cùng quyền, không phân quyền chi tiết                                                                                                                             | Bỏ qua ở MVP (tạo tài khoản thẳng trong DB)             |
+- **Tài khoản:** `POST /auth/login` (không cần token), `/auth/refresh`, `/auth/logout`; `GET /auth/me`.
+- **Thêm, sửa, xoá:** `/persons`, `/polities`, `/tenures`, `/events`, `/places`, `/relationships`, `/relation-types`, `/sources`, `/registries/:table`. `/citations` chỉ thêm và xoá.
+- **Khôi phục mục đã xoá:** `POST /persons/:id/restore`, `/polities/:id/restore`, `/events/:id/restore`.
+- **Quản trị:** `GET /stats`, `/recent`, `/consistency-report`.
 
----
+Nhân vật, chính thể và sự kiện chỉ xoá được khi không còn quan hệ, chức vụ hay sự kiện liên quan.
 
-## 4. Nhóm API ở backend (map sang trang trên)
+### Giới hạn tần suất
 
-Một API, chia module theo quyền chứ không chia theo app:
+Tính theo địa chỉ IP: 600 yêu cầu/phút cho mọi endpoint, 60/phút cho các endpoint nặng (tìm kiếm, quan hệ, sơ đồ, dòng thời gian, thử thách, "Hôm nay"). Đăng nhập sai tối đa 10 lần mỗi IP và 5 lần mỗi tài khoản trong 15 phút.
 
-| Module                                               | Endpoint tiêu biểu                                                                                                                                                                                                                                                            | Dùng ở                                           |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ----------------- |
-| `graph` (đọc công khai)                              | `GET /persons/:slug`, `GET /polities/:slug`, `GET /nodes/:slug/graph?depth=&limit=&disputed=&minImportance=&includeTenures=` (sơ đồ quanh một nút, có `hidden` đếm liên kết chưa hiện; mỗi cạnh có thời gian, ghi chú, lý do tranh cãi và độ chắc chắn, riêng ghi chú chức vụ không bao giờ công khai), `POST /graph/expand` (tải thêm quanh một nút, nhận danh sách `known` và `includeTenures`), `GET /nodes/:slug/family-tree?up=&down=&limit=&disputed=` (cây gia phả của một người), `GET /polities/:slug/graph`, `GET /ancestors` | App user: trang 1, 3, 4, 5                       |
-| `relations` (chức năng cốt lõi)                      | `GET /relations?a=&b=&includeDisputed=`                                                                                                                                                                                                                                       | App user trang 2 — đặc tả đầy đủ mục 7.7.6       |
-| `search`                                             | `GET /search?q=`                                                                                                                                                                                                                                                              | App user trang 7                                 |
-| `searchRelated`, `randomSlug` | `GET /search/related?q=` (năm gõ vào → mục theo năm; `similar=1` → gợi ý gần đúng), `GET /random?kind=` | Trang 7 (tìm kiếm), nút “Xem ngẫu nhiên” |
-| `timeline`                                           | `GET /timeline?polity=`                                                                                                                                                                                                                                                       | App user trang 6                                 |
-| `learning`                                           | `GET /review/today`, `POST /review/:cardId/answer`, `GET /progress`                                                                                                                                                                                                           | App user trang 10–13                             |
-| `content` (cần quyền admin)                          | `POST/PUT/DELETE /persons`, `/polities`, `/tenures`, `/relationships`, `/relation-types`                                                                                                                                                                                      | App admin trang 3–7                              |
-| `review` (cần quyền admin)                           | `GET /review-queue`, `POST /review-queue/:id/approve                                                                                                                                                                                                                          | reject`                                          | App admin trang 8 |
-| `provenance` (cần quyền admin để sửa, đọc công khai) | `/sources`, `/citations`                                                                                                                                                                                                                                                      | App user trang 9 (đọc) + app admin trang 9 (sửa) |
-| `registry` (cần quyền admin)                         | `GET/POST /registries/:table`                                                                                                                                                                                                                                                 | App admin trang 10–11                            |
-| `ops` (cần quyền admin)                              | `GET /consistency-report` (tính ngay khi gọi, không cần job)                                                                                                                                                                                                                  | App admin trang 12                               |
+### Lỗi
 
-Phân quyền: app user chỉ đọc (không có endpoint ghi nào cho user); chỉ admin mới thêm/sửa/xoá.
+Mọi lỗi là JSON cùng một dạng, kể cả khi đường dẫn không tồn tại:
 
-**Đã cài (MVP hiện tại):** mọi endpoint đọc công khai; mọi endpoint ghi cần JWT admin (`Authorization: Bearer`, hết hạn sau 7 ngày) lấy từ `POST /auth/login`. Tài khoản admin tạo bằng `pnpm db:create-admin`, không có đăng ký công khai. Web user không đăng nhập. Không có review queue: dữ liệu admin nhập coi là đã duyệt và hiện ngay trên web; các trang `/review-queue`, `/consistency-report`, `/relations-admin`, `/citations` (trang riêng) chưa làm.
+```json
+{
+  "error": "Tháng: giá trị tối đa là 12",
+  "code": "VALIDATION_FAILED",
+  "requestId": "5b8a0cdc-c968-4928-a75e-70622036ae30",
+  "issues": [{ "path": "birth.month", "message": "Tháng: giá trị tối đa là 12" }]
+}
+```
 
-Auth: app user hầu hết endpoint đọc không cần đăng nhập; app admin luôn gửi token qua mọi endpoint ghi — một tầng middleware kiểm quyền ở backend, không lặp logic ở từng app.
+| Trường              | Ý nghĩa                                                                     |
+| ------------------- | --------------------------------------------------------------------------- |
+| `error`             | Câu tiếng Việt, hiện nguyên văn cho người dùng được                         |
+| `code`              | Mã ổn định để chương trình rẽ nhánh; không dựa vào `error`                  |
+| `requestId`         | Trùng header `x-request-id` và dòng log, dùng để tra lỗi                    |
+| `issues`            | Chỉ có ở `VALIDATION_FAILED`: mỗi trường sai một mục                        |
+| `retryAfterSeconds` | Chỉ có ở `RATE_LIMITED`: nên đợi bao lâu                                    |
+| `hint`, `detail`    | Chỉ có ở lỗi 500 **ngoài production**: cách sửa (nếu biết) và thông báo gốc |
 
----
+Ngoại lệ: `/health` báo lỗi 503 kèm `ok: false` và không có `requestId` trong thân.
 
-## 5. Khớp với lộ trình 8 tuần (mục 14.2 tài liệu gốc)
+#### Mã lỗi
 
-| Tuần | Trang nên có                                                                                                          |
-| ---- | --------------------------------------------------------------------------------------------------------------------- |
-| 1–2  | Chưa cần UI, chỉ schema                                                                                               |
-| 3    | Chưa cần UI, API đọc + golden tests cho `relations`                                                                   |
-| 4    | Admin: trang 1, 2, 3, 4, 6, 8, 9, 12 (nhập tay + duyệt + kiểm tra nhất quán phải có trước khi có dữ liệu sạch để dạy) |
-| 5    | User: trang 1, 3, 4, 5 (khám phá + cây phả hệ + trang nhân vật)                                                       |
-| 6    | User: trang 2 (tìm mối liên hệ — đầy đủ), trang 6 (dòng thời gian cơ bản)                                             |
-| 7    | User: trang 10, 11 (học + ôn tập)                                                                                     |
-| 8    | Hoàn thiện nội dung, sửa lỗi, không thêm trang mới                                                                    |
+| Status | `code`                  | Khi nào                                                             |
+| ------ | ----------------------- | ------------------------------------------------------------------- |
+| 400    | `VALIDATION_FAILED`     | Dữ liệu gửi lên sai, xem `issues`                                   |
+| 400    | `INVALID_JSON`          | Thân yêu cầu không phải JSON                                        |
+| 400    | `INVALID_VALUE`         | Database từ chối giá trị (mã định danh, số, ngày)                   |
+| 400    | `BAD_REQUEST`           | Tham số sai hoặc vi phạm quy tắc (ví dụ quan hệ tạo thành vòng lặp) |
+| 401    | `LOGIN_REQUIRED`        | Chưa gửi token                                                      |
+| 401    | `SESSION_EXPIRED`       | Token hết hạn                                                       |
+| 401    | `SESSION_INVALID`       | Token sai, đã bị thu hồi, hoặc tài khoản không còn                  |
+| 401    | `INVALID_CREDENTIALS`   | Sai email hoặc mật khẩu (không cho biết sai cái nào)                |
+| 404    | `NOT_FOUND`             | Không có bản ghi                                                    |
+| 404    | `ROUTE_NOT_FOUND`       | Không có đường dẫn này                                              |
+| 404    | `CHALLENGE_UNAVAILABLE` | Chưa đủ dữ liệu để tạo thử thách                                    |
+| 404    | `NO_ROUTE`              | Hai nhân vật trong thử thách chưa nối được với nhau                 |
+| 409    | `CONFLICT`              | Còn dữ liệu liên quan nên không xoá được, hoặc cây gia phả lặp vòng |
+| 409    | `STILL_REFERENCED`      | Như trên, nhưng do khoá ngoại của database phát hiện                |
+| 409    | `ALREADY_EXISTS`        | Trùng dữ liệu đã có                                                 |
+| 413    | `PAYLOAD_TOO_LARGE`     | Thân yêu cầu quá 256 KB                                             |
+| 429    | `RATE_LIMITED`          | Quá nhiều yêu cầu                                                   |
+| 500    | `INTERNAL_ERROR`        | Lỗi không lường trước; log có stack kèm `reqId`                     |
+| 503    | `TIMEOUT`               | Truy vấn quá thời gian cho phép                                     |
+| 503    | `DATABASE_UNAVAILABLE`  | Mất kết nối hoặc hết kết nối database                               |
 
-Admin đi trước user trong lộ trình vì không có dữ liệu đã duyệt thì không có gì để hiển thị ở app user — đây là lý do admin nên là app độc lập xong sớm, không phải tính năng phụ thêm sau.
+#### Khi thêm lỗi mới
 
----
+- Trong dịch vụ, ném `new ServiceError(status, "Câu tiếng Việt")`; `code` suy ra từ status.
+- Cần mã riêng thì gọi `sendError(res, status, message, { code })` trong `apps/api/src/http.ts`, rồi thêm vào bảng trên.
+- Thêm trường dữ liệu mới thì thêm tên tiếng Việt vào `FIELD_LABELS` trong `packages/core/src/validation-messages.ts`. Thông báo viết ngay cạnh schema được ưu tiên hơn.
+- Không đưa câu SQL, stack hay đường dẫn file vào `error`.
 
-## 6. Câu hỏi còn mở (liên quan riêng tới UI/kiến trúc, bổ sung mục 15 tài liệu gốc)
+## 5. Sơ đồ quan hệ
 
-1. App admin có cần deploy ngay từ đầu hay chạy local trong lúc MVP chỉ một người nhập liệu? (ảnh hưởng có cần domain/HTTPS riêng không)
-2. Đã chốt app user dùng Next.js, app admin dùng React thường (Vite) — còn lại: có tách `packages/ui` (React thuần, dùng chung 2 app) ngay từ đầu hay đợi thấy trùng lặp thật rồi mới trích ra?
-3. App admin có cần giao diện mobile-friendly không, hay chỉ cần chạy tốt trên desktop (nhập liệu thường làm trên máy lớn)?
+Thuật toán ở `packages/core/src/relations/egograph.ts`, phần vẽ ở `packages/ui/src/graph/` (React Flow, import từ `@lineagraph/ui/graph`).
 
-## Sơ đồ quan hệ quanh một nhân vật (đã triển khai)
+- **Lần tải đầu:** đi từng lớp từ nút trung tâm, mặc định 2 bước và 40 nút. Khi phải cắt bớt thì giữ gia đình trước, rồi chính trị, rồi loại khác. Bắt đầu với liên kết mức quan trọng 5; nếu hiện chưa tới 3 nút khác thì hạ xuống 3 rồi 1.
+- **"+N"** trên một ô là số hàng xóm chưa hiện. Bấm vào để tải thêm; các ô đã kéo tay giữ nguyên chỗ.
+- **Chức vụ:** sơ đồ chính thể mặc định có, sơ đồ người mặc định không, trừ khi người đó chỉ có chức vụ. Response trả `includeTenures` đã dùng; client phải gửi lại giá trị này khi gọi `/graph/expand`.
+- **Không có ô rời:** `visibleGraph` bỏ mọi ô không còn đường nối về trung tâm sau khi lọc.
+- **Ghi chú chức vụ (`tenure.note`) không bao giờ có trong dữ liệu sơ đồ công khai.**
+- Luôn có danh sách dạng chữ để dùng bằng bàn phím và trình đọc màn hình.
+- Vị trí trên/dưới **không** phải là thế hệ. Cần thế hệ thì dùng cây gia phả.
+- Trong admin, bấm đường nối để sửa quan hệ, kéo từ ô này sang ô khác để thêm quan hệ.
 
-- **Thuật toán:** `packages/core/src/relations/egograph.ts` duyệt theo từng lớp (BFS) từ nút trung tâm, mỗi lớp cắt theo giới hạn số nút; khi phải cắt thì giữ trước các liên kết huyết thống (`family`), rồi chính trị (`politics`), rồi các loại khác. `countHidden` đếm số hàng xóm chưa hiện của từng nút. Truy vấn theo từng lớp qua chỉ mục `(from_id, type)` / `(to_id, type)`, không đọc cả bảng. Chức vụ (`history.tenure`) được tính như một cạnh loại `tenure` nên sơ đồ của một chính thể có các vua.
-- **Cây gia phả:** `GET /nodes/:slug/family-tree` chỉ nhận nhân vật (chính thể trả 404), và chỉ dùng `parent_of` và `spouse_of`. `up` và `down` từ 0 đến 6 (mặc định 3), `limit` từ 10 đến 200 (mặc định 100), `disputed=0|1` (mặc định 1); giá trị khác trả 400. Response có `people` (kèm `generation`, trung tâm là 0, con cháu là số dương), `edges` (kèm `variant`), `couples` (hai cha mẹ có con chung; `married` chỉ là `true` khi có `spouse_of`) và `truncated`. `truncated` chỉ báo cây bị cắt do `limit`; `hasMoreRelatives` trên từng người báo còn cha mẹ, vợ/chồng hoặc con chưa hiện vì bất kỳ lý do nào. API không suy ra hôn nhân hay cha mẹ còn thiếu. Quan hệ kế không quyết định thế hệ; quan hệ tranh cãi chỉ quyết định khi người con không có cha/mẹ nào chắc chắn và không tạo vòng lặp. Couple chỉ gồm quan hệ không tranh cãi. Nếu các quan hệ không tranh cãi lặp vòng, API trả `409 CONFLICT`.
-- **Chức vụ trong sơ đồ (`includeTenures`):** `GET /nodes/:slug/graph` nhận `includeTenures=0|1` (giá trị khác trả 400). Không gửi thì xét `types` (có chứa `tenure` hay không); nếu cũng không có `types` thì sơ đồ chính thể bật chức vụ, còn sơ đồ người tắt. Ngoại lệ: người **chỉ có** chức vụ (không xét mức quan trọng, có xét bộ lọc tranh cãi) thì vẫn bật, để sơ đồ không chỉ có một ô. Response luôn trả giá trị đã dùng. Khi bấm "+N", client phải gửi lại giá trị đó trong body của `POST /graph/expand` (mặc định `false`), để phần mở rộng theo cùng quy tắc. Khi tải sơ đồ người, client chỉ gửi `includeTenures` nếu người xem đã tự đổi ô "Hiện chức vụ"; đổi trung tâm thì bỏ lựa chọn này.
-- **Ô và đường được hiện:** `visibleGraph` (`packages/ui/src/graph/visibility.ts`) chọn từ dữ liệu đã tải theo đúng thứ tự: bỏ các loại quan hệ đang tắt; với sơ đồ chính thể, chỉ giữ những đường chức vụ cần để nối các nhóm ô về trung tâm (`essentialTenures`); cuối cùng bỏ mọi ô không còn đường về trung tâm. Vì vậy không bao giờ có ô rời. Số ô, bản đồ thu nhỏ và danh sách dạng chữ đều dùng kết quả này; dữ liệu đã tải vẫn được giữ và gửi trong `known`.
-- **Công tắc "Hiện chức vụ":** với sơ đồ người, công tắc gửi `includeTenures` và tải lại. Với sơ đồ chính thể, công tắc chỉ đổi cách vẽ (mọi đường chức vụ, hoặc chỉ các đường cần thiết), không gửi request; mặc định bật khi có tối đa 8 đường. Lựa chọn được giữ khi tải lại và được đặt lại khi đổi trung tâm. Chức vụ không có trong các nút lọc loại quan hệ.
-- **"Tải thêm":** hạ mức quan trọng từng mức cho tới 1, sau đó mở rộng ô **đang hiện** gần trung tâm nhất còn liên kết chưa hiện. Nếu tải được ô mới nhưng bộ lọc ẩn hết, giao diện báo cho người xem.
-- **Chi tiết đường nối:** mỗi cạnh của hai endpoint sơ đồ có `start`, `end`, `note`, `disputeNote` và `confidence`. Với chức vụ, `note` và `disputeNote` luôn là `null`: ghi chú chức vụ chỉ dành cho người biên tập, nên truy vấn không đọc cột này. Bấm vào đường nối, hoặc chọn trong "Danh sách quan hệ" (dùng được bằng bàn phím, tối đa 300 dòng), để mở khung chi tiết. Trong admin, thao tác này mở form sửa, trừ chức vụ thì mở khung chi tiết.
-- **Tuyến đường nối:** mỗi đường giữa cùng một cặp ô có tuyến riêng (`edgeRoutes`), thứ tự không phụ thuộc dữ liệu đến trước hay sau. Khác hàng: đường đầu đi thẳng xuống, các đường sau là đường cong lệch theo trục x, nằm giữa hai hàng (không đi vòng hai bên, vì sẽ chạy sau ô khác cùng hàng và gây hiểu sai). Cùng hàng, hoặc nằm cạnh nhau nhưng lệch chưa tới một chiều cao ô (thường gặp khi kéo bằng tay): các đường cong nối hai cạnh bên, lệch theo trục y. Mũi tên luôn ở đầu đích đã lưu.
-- **Bố cục sau "+N":** `relayout` xếp lại toàn bộ ô đã tải, kể cả ô đang bị lọc. Ô vừa bấm và các ô người xem đã kéo giữ nguyên vị trí; ô khác bị đè thì dời sang phải trong cùng hàng. Mức thu phóng và khung nhìn không đổi. Danh sách ô đã kéo chỉ được xoá khi tải lại sơ đồ thành công.
-- **Chú giải:** `GraphLegend` lấy kiểu nét từ `edgeDash` và màu từ `categoryColor`, cùng nguồn với sơ đồ. Vị trí trên/dưới trong sơ đồ không phải là thế hệ.
-- **Thành phần dùng chung:** `packages/ui/src/graph` (`EgoGraph`, `RelationGraph`), import từ `@lineagraph/ui/graph`. Mỗi app truyền `renderLink` của router riêng (Next `Link` hoặc react-router `Link`).
-- **Admin:** tab "Sơ đồ" trong trang nhân vật và chính thể. Bấm vào đường nối, hoặc chọn trong danh sách quan hệ, để sửa quan hệ (đường chức vụ thì mở chi tiết); kéo từ chấm dưới của một ô sang chấm trên của ô khác để thêm quan hệ (form mở sẵn hai đầu). Đường chức vụ sửa ở tab "Chức vụ".
+## 6. Cây gia phả
 
-## Thử thách nối hai người (`/thu-thach`)
+`GET /nodes/:slug/family-tree` chỉ nhận nhân vật và chỉ dùng `parent_of`, `spouse_of`.
 
-Trò chơi công khai, không cần đăng nhập. Người chơi xuất phát từ một nhân vật và đi qua từng người thân (cha mẹ, con, vợ chồng, người kế vị) cho tới khi gặp nhân vật đích; càng ít bước càng được nhiều sao.
+- `up`, `down`: 0–6 đời, mặc định 3. `limit`: 10–200 người, mặc định 100. `disputed`: 0 hoặc 1, mặc định 1.
+- Mỗi người có `generation`: trung tâm là 0, con cháu là số dương.
+- `truncated` chỉ báo cây bị cắt do `limit`. `hasMoreRelatives` báo một người còn họ hàng chưa hiện vì bất kỳ lý do gì.
+- `couples` là hai cha mẹ có con chung; `married` chỉ đúng khi dữ liệu có `spouse_of`. API không tự suy ra hôn nhân.
+- Quan hệ kế không quyết định thế hệ. Nếu quan hệ cha mẹ–con không tranh cãi lặp vòng, API trả `409`.
 
-- Đồ thị chỉ gồm quan hệ **người – người, không tranh cãi** (tránh việc một triều đại nối mọi vị vua chỉ trong hai bước). Cặp đề được chọn cách nhau 3–6 bước, ưu tiên 4.
-- `GET /challenge/daily`: cặp của ngày (giờ Việt Nam, UTC+7), sinh từ hạt giống `daily-yyyy-mm-dd` nên mọi người cùng một đề. `GET /challenge/random`: cặp ngẫu nhiên, không cache.
-- `GET /challenge/neighbors/:slug`: những người có thể đi tiếp. `GET /challenge/route?from=&to=`: đường ngắn nhất (bước đầu là gợi ý, cả đường là đáp án).
-- Trình duyệt chỉ lưu kết quả ngày và chuỗi ngày liên tiếp trong `localStorage`; không có tài khoản hay bảng xếp hạng.
-- Dịch vụ: `packages/core/src/services/challenge.ts`; giao diện: `components/ChallengeGame.tsx`, `lib/challenge.ts`.
+## 7. Thử thách, Đọc tiếp, Hôm nay
 
-## Đọc tiếp và Hôm nay trong lịch sử
-
-Cả hai chỉ dùng dữ liệu sẵn có, không thêm bảng.
-
-- **Đọc tiếp** (cuối trang nhân vật, chính thể, sự kiện): `GET /nodes/:slug/read-next` trả về `contemporaries` (nhân vật, sự kiện, chính thể có thời gian trùng với đối tượng, gần nhất trước; trang chính thể không đề xuất nhân vật vì trang đó đã liệt kê sẵn) và `samePolity` (những người giữ chức trong cùng chính thể, gần thời điểm nhân vật nắm chức nhất; chỉ cho nhân vật, tối đa 2 chính thể × 8 người). Một người không xuất hiện ở cả hai nhóm. Người trước/sau lấy từ chính danh sách quan hệ của trang (`successor_of`, `predecessor_of`, `succeeds`, `succeeded_by`); kèm liên kết tới sơ đồ (trang nhân vật: "Xem sơ đồ quan hệ"; trang chính thể: "Xem sơ đồ chính thể"; trang sự kiện không có, vì sự kiện không nằm trong sơ đồ) và liên kết tới thế kỷ trên dòng thời gian (cả ba loại trang). Người chưa có ngày sinh thì không có mục "cùng thời". Khoảng sống thiếu ngày mất được ước tính 70 năm (chính thể thiếu ngày kết thúc: 100 năm).
-- **Hôm nay trong lịch sử** (`/hom-nay`, mục ở trang chủ): `GET /today?month=&day=` (mặc định là hôm nay theo giờ Việt Nam). Chỉ tính ngày sinh, ngày mất ưu tiên và ngày bắt đầu sự kiện **đã biết đến ngày** và không phải ngày ước chừng (`~`). Ngày, tháng là số liệu theo lịch gốc của nguồn (Julius hay Gregorius, trang ghi rõ "lịch Julius"), đúng như sách sử vẫn trích. Muốn có nhiều mục, hãy nhập ngày đầy đủ khi tạo nhân vật và sự kiện trong admin.
+- **Thử thách:** đi từ người này sang người kia qua từng quan hệ người–người không tranh cãi, cách nhau 3–6 bước. Đề hằng ngày giống nhau cho mọi người và đổi lúc 0 giờ Việt Nam. Kết quả chỉ lưu trong trình duyệt.
+- **Đọc tiếp:** gợi ý mục cùng thời và người cùng chính thể. Người không rõ ngày mất được coi là sống 70 năm, chính thể không rõ ngày kết thúc là 100 năm.
+- **Hôm nay:** chỉ lấy ngày sinh, ngày mất, ngày bắt đầu sự kiện biết chính xác đến ngày và không phải ước chừng, theo lịch của nguồn. Muốn trang này có nhiều mục thì nhập ngày đầy đủ.

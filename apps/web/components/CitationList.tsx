@@ -13,7 +13,9 @@ export function CitationList({ citations }: Props) {
       {rest.length > 0 && <Items items={rest} />}
       {disputing.length > 0 && (
         <div>
-          <h3 className="eyebrow !text-muted-foreground mb-3">Nguồn ghi khác</h3>
+          <h3 className="text-muted-foreground mb-3 font-sans text-sm font-normal">
+            Nguồn ghi khác
+          </h3>
           <Items items={disputing} />
         </div>
       )}

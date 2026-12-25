@@ -15,7 +15,7 @@ import {
 import { handle, intQuery, offsetQuery, param } from "../http.js";
 import { requireAdmin } from "../middleware/auth.js";
 
-// Sources + citations: public read (source transparency), write is admin-only — design doc section 9.
+// Sources + citations: public read (source transparency), write is admin-only.
 export const provenanceRouter = Router();
 
 // The full table, with editors' notes: admin only. The public reads the bibliography below.

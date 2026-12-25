@@ -5,7 +5,10 @@ import { db } from "../db";
  * The id of the node with this slug, or null when the slug is free. Deleted nodes keep their
  * slug, so a deleted or wrong-kind one is an error: the record can be neither used nor created.
  */
-export async function findNode(slug: string, kind: "person" | "polity"): Promise<string | null> {
+export async function findNode(
+  slug: string,
+  kind: "person" | "polity" | "event",
+): Promise<string | null> {
   const [row] = await db.execute<{ id: string; kind: string; deleted: boolean }>(
     sql`select id, kind, deleted_at is not null as deleted from kg.node where slug = ${slug}`,
   );
@@ -57,13 +60,18 @@ export async function findRelation(key: RelationKey): Promise<string | null> {
   return row?.id ?? null;
 }
 
-type CitationKey = { subjectId: string; sourceId: string; locator: string | null };
+type CitationKey = {
+  subjectTable?: "person" | "event";
+  subjectId: string;
+  sourceId: string;
+  locator: string | null;
+};
 
-/** The citation of a person, keyed like the table's unique index. */
+/** The citation of a person (the default) or an event, keyed like the table's unique index. */
 export async function findCitation(key: CitationKey): Promise<string | null> {
   const [row] = await db.execute<{ id: string }>(sql`
     select id from kg.citation
-    where subject_table = 'person' and subject_id = ${key.subjectId}::uuid
+    where subject_table = ${key.subjectTable ?? "person"} and subject_id = ${key.subjectId}::uuid
       and source_id = ${key.sourceId}::uuid and coalesce(locator, '') = ${key.locator ?? ""}
     limit 1`);
   return row?.id ?? null;

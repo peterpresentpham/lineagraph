@@ -14,7 +14,6 @@ export default function AboutPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Về Sử Phả"
         title="Giới thiệu"
         description="Lịch sử thế giới qua từng dòng phả hệ: ai là cha của ai, ai kế vị ai, sự kiện nào xảy ra ở đâu, và đọc điều đó ở đâu ra."
       />

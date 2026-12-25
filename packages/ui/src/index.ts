@@ -1,5 +1,6 @@
 // Plain React only — no next/* or react-router/* imports, since this package is shared by
 // apps/web (Next.js) and apps/admin (Vite). Styles: import "@lineagraph/ui/src/theme.css".
+export * from "./lib/theme-script";
 export * from "./lib/utils";
 export * from "./components/ui/badge";
 export * from "./components/ui/button";
