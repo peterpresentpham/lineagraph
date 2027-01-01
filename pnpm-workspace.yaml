@@ -9,3 +9,5 @@ allowBuilds:
 # flaw; force the patched one.
 overrides:
   compression: ">=1.8.2"
+  # drizzle-kit still pulls in an abandoned loader that pins an esbuild with a known dev-server flaw.
+  "@esbuild-kit/core-utils>esbuild": ">=0.25.0 <0.26.0"

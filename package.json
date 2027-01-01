@@ -1,8 +1,28 @@
 {
   "name": "lineagraph",
+  "version": "0.0.0",
   "private": true,
+  "description": "Sử Phả: a Vietnamese-language website for learning world history through the relationships between people, dynasties and events.",
+  "keywords": [
+    "history",
+    "genealogy",
+    "family-tree",
+    "knowledge-graph",
+    "timeline",
+    "vietnamese"
+  ],
+  "homepage": "https://github.com/peterpresentpham/lineagraph#readme",
+  "bugs": {
+    "url": "https://github.com/peterpresentpham/lineagraph/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peterpresentpham/lineagraph.git"
+  },
+  "license": "UNLICENSED",
+  "author": "Peter Present",
   "type": "module",
-  "packageManager": "pnpm@12.4.1",
+  "packageManager": "pnpm@12.31.0",
   "scripts": {
     "dev:api": "pnpm --filter @lineagraph/api dev",
     "import:wikidata": "pnpm --filter @lineagraph/scripts exec tsx src/import-wikidata.ts",
@@ -37,7 +57,7 @@
     "globals": "^15.15.0",
     "prettier": "^3.6.2",
     "prettier-plugin-tailwindcss": "^0.6.14",
-    "typescript-eslint": "^8.34.1"
+    "typescript-eslint": "^8.79.0"
   },
   "engines": {
     "node": ">=22"

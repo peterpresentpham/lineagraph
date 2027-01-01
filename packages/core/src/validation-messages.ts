@@ -61,7 +61,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 /** The label of the field an issue points at: the last named segment of its path. */
-export function fieldLabel(path: (string | number)[]): string | null {
+export function fieldLabel(path: readonly PropertyKey[]): string | null {
   for (let i = path.length - 1; i >= 0; i--) {
     const segment = path[i];
     if (typeof segment === "string") return FIELD_LABELS[segment] ?? segment;
@@ -72,61 +72,55 @@ export function fieldLabel(path: (string | number)[]): string | null {
 const TYPE_NAMES: Record<string, string> = {
   string: "chuỗi văn bản",
   number: "số",
-  integer: "số nguyên",
+  int: "số nguyên",
   boolean: "đúng/sai",
   array: "danh sách",
   object: "đối tượng",
   date: "ngày",
 };
 
-function describe(issue: z.ZodIssueOptionalMessage, ctx: z.ErrorMapCtx): string {
+function describe(issue: z.core.$ZodRawIssue): string {
+  const missing = issue.input === undefined || issue.input === null;
   switch (issue.code) {
     case "invalid_type":
-      return issue.received === "undefined" || issue.received === "null"
+      return missing
         ? "bắt buộc phải nhập"
         : `sai kiểu dữ liệu, cần ${TYPE_NAMES[issue.expected] ?? issue.expected}`;
-    case "invalid_enum_value":
-      return `không hợp lệ, chỉ nhận: ${issue.options.join(", ")}`;
-    case "invalid_literal":
-      return "giá trị không hợp lệ";
-    case "invalid_string":
-      if (issue.validation === "uuid") return "mã định danh không hợp lệ";
-      if (issue.validation === "email") return "email không hợp lệ";
-      if (issue.validation === "url") return "địa chỉ liên kết không hợp lệ";
+    case "invalid_value":
+      return missing ? "bắt buộc phải nhập" : `không hợp lệ, chỉ nhận: ${issue.values.join(", ")}`;
+    case "invalid_format":
+      if (issue.format === "uuid") return "mã định danh không hợp lệ";
+      if (issue.format === "email") return "email không hợp lệ";
+      if (issue.format === "url") return "địa chỉ liên kết không hợp lệ";
       return "định dạng không hợp lệ";
     case "too_small": {
       const min = Number(issue.minimum);
-      if (issue.type === "string")
+      if (issue.origin === "string")
         return min <= 1 ? "không được để trống" : `cần ít nhất ${min} ký tự`;
-      if (issue.type === "array")
+      if (issue.origin === "array")
         return min <= 1 ? "cần ít nhất một mục" : `cần ít nhất ${min} mục`;
       return `giá trị tối thiểu là ${min}`;
     }
     case "too_big": {
       const max = Number(issue.maximum);
-      if (issue.type === "string") return `tối đa ${max} ký tự`;
-      if (issue.type === "array") return `tối đa ${max} mục`;
+      if (issue.origin === "string") return `tối đa ${max} ký tự`;
+      if (issue.origin === "array") return `tối đa ${max} mục`;
       return `giá trị tối đa là ${max}`;
     }
-    case "not_multiple_of":
-      return "giá trị không hợp lệ";
     case "unrecognized_keys":
       return `có trường không được hỗ trợ: ${issue.keys.join(", ")}`;
-    case "invalid_union":
-    case "invalid_union_discriminator":
-      return "giá trị không hợp lệ";
     default:
-      return ctx.defaultError.toLowerCase();
+      return "giá trị không hợp lệ";
   }
 }
 
 /** Installed once, for every schema in the process (the API and the tests share this instance). */
-export const vietnameseErrorMap: z.ZodErrorMap = (issue, ctx) => {
-  const label = fieldLabel(issue.path);
-  const text = describe(issue, ctx);
-  return { message: label ? `${label}: ${text}` : capitalize(text) };
+export const vietnameseErrorMap: z.core.$ZodErrorMap = (issue) => {
+  const label = fieldLabel(issue.path ?? []);
+  const text = describe(issue);
+  return label ? `${label}: ${text}` : capitalize(text);
 };
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-z.setErrorMap(vietnameseErrorMap);
+z.config({ customError: vietnameseErrorMap });
